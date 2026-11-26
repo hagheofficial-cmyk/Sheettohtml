@@ -2256,7 +2256,7 @@ const digits = (v) => (C && C.faToEn ? C.faToEn(text(v)) : text(v).replace(/[۰-
 /* صفحه‌هایی که فقط مدیر می‌بیند (بند ۶) و صفحه‌های عملیاتی مشترک. */
 const ADMIN_ROUTES = ['criteria', 'directory', 'agents', 'data', 'qcadmin', 'sheets'];
 const SHARED_ROUTES = ['dashboard', 'tickets', 'tickets-new', 'socials', 'socials-new', 'reports',
-  'portfolio', 'expert-ref', 'expert-review', 'call-analysis', 'callreport', 'reminders'];
+  'portfolio', 'expert-ref', 'expert-review', 'call-analysis', 'rate-stats', 'callreport', 'reminders'];
 
 /* اندپوینت‌هایی که همیشه مخصوص مدیرند (بدون توجه به نقش درخواست‌کننده). */
 const ADMIN_API = ['/api/criteria', '/api/settings', '/api/qc-users', '/api/fiscal-months', '/api/elements',

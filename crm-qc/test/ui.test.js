@@ -264,3 +264,62 @@ test('portfolio explains an empty result for the current range and offers all da
   assert.equal(body.textContent.includes('هیچ ریتی برای این کارشناس'), false);
   assert.ok(body.querySelectorAll('.call-log-item').length > 0, 'با «همه تاریخ‌ها» تماس‌ها می‌آیند');
 });
+
+test('rate stats page shows monthly trend, element success rates, ranking and team totals', async (t) => {
+  const { w, dom, errors } = browser(); t.after(() => dom.window.close());
+  await w.App.boot(); await go(w, 'rate-stats');
+  await settle();
+  const content = w.document.querySelector('#content');
+  assert.equal(content.textContent.includes('خطا در بارگذاری بخش'), false);
+  assert.equal(content.querySelector('h2').textContent, 'آمار ریت');
+  const labels = [...content.querySelectorAll('.analysis-stat .stat-label')].map((n) => n.textContent);
+  assert.deepEqual(labels, ['تعداد ریت تماس', 'میانگین نمره', 'ردلاین', 'کارشناسان ارزیابی‌شده', 'دارای کامنت QC', 'دارای زمان شنود']);
+  const heads = [...content.querySelectorAll('.card h3')].map((n) => n.textContent.trim());
+  assert.ok(heads.includes('روند ماهانه ریت'), 'روند ماهانه سر جایش است');
+  assert.ok(heads.includes('رتبه‌بندی کارشناسان'), 'رتبه‌بندی هست');
+  assert.ok(heads.includes('جمع‌بندی تیم‌ها'), 'جمع‌بندی تیم‌ها هست');
+  assert.ok(heads.some((h) => h.includes('ماتریس خطای کارشناس')), 'هیت‌مپ هست');
+  assert.ok(content.querySelector('#rsMonthly'), 'نمودار روند ساخته می‌شود');
+  assert.ok(content.querySelectorAll('.agent-row').length > 0, 'ردیف کارشناس برای رفتن به پرونده هست');
+  /* فیلتر تیم صفحه را به تیم انتخاب‌شده محدود می‌کند */
+  content.querySelector('#rsTabs button[data-t="Account"]').click();
+  await settle(); await settle();
+  assert.ok(content.textContent.includes('تیم اکانت'));
+  /* کلیک روی ردیف = پرونده‌ی همان کارشناس */
+  content.querySelector('.agent-row').click();
+  await settle();
+  assert.ok(w.location.hash.startsWith('#/portfolio/'));
+  assert.deepEqual(errors, []);
+});
+
+test('bulk report download builds one PDF per rated expert and packs them in a ZIP', async (t) => {
+  const { w, dom, errors } = browser(); t.after(() => dom.window.close());
+  w.html2canvas = async () => ({ width: 1200, height: 1600, toDataURL: () => 'data:image/png;base64,AA==', toBlob: (cb) => cb(new w.Blob(['x'])) });
+  w.HTMLCanvasElement.prototype.getContext = () => ({ fillStyle: '', fillRect() {}, drawImage() {} });
+  w.HTMLCanvasElement.prototype.toDataURL = () => 'data:image/jpeg;base64,AA==';
+  class FakePdf {
+    constructor() { this.internal = { pageSize: { getWidth: () => 595, getHeight: () => 842 } }; }
+    addPage() {} addImage() {} output() { return new ArrayBuffer(64); }
+  }
+  w.jspdf = { jsPDF: FakePdf };
+  const files = [];
+  w.JSZip = class {
+    folder() { return { file: (name) => files.push(name) }; }
+    async generateAsync() { return { size: 2048 }; }
+  };
+  w.URL.createObjectURL = () => 'blob:fake'; w.URL.revokeObjectURL = () => {};
+  await w.App.boot(); await go(w, 'portfolio');
+  const button = w.document.querySelector('#pZip');
+  assert.ok(button, 'دکمه‌ی دانلود کلی در سربرگ صفحه است');
+  assert.ok(button.textContent.includes('دانلود کلی کارنامه‌ها'));
+  button.click();
+  for (let i = 0; i < 60; i++) { await settle(); await new Promise((r) => setTimeout(r, 25)); }
+  /* سه کارشناس در دیتای نمونه ریت دارند (الف، ب و «کارشناس ثبت‌نشده» که فقط در دیتای تماس است) */
+  assert.equal(files.length, 3, 'یک PDF برای هر کارشناس دارای ریت: ' + JSON.stringify(files));
+  assert.ok(files.every((name) => name.endsWith('.pdf')), 'همه‌ی فایل‌ها PDF هستند');
+  assert.ok(files.some((name) => name.includes('کارشناس الف')));
+  assert.ok(files.some((name) => name.includes('کارشناس ثبت‌نشده')), 'کارشناس فقط-تماسی هم کارنامه می‌گیرد');
+  assert.ok(!files.some((name) => name.includes('کارشناس بدون ریت')), 'کارشناس بدون داده در ZIP نمی‌آید');
+  assert.equal(w.document.querySelector('.modal-back .pzip-modal, .pzip-modal'), null, 'نوار پیشرفت بسته می‌شود');
+  assert.deepEqual(errors, []);
+});
