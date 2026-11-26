@@ -51,7 +51,7 @@ async function render(root) {
   try { await load(); }
   catch (e) {
     root.innerHTML = `<div class="card">${emptyState('fa-triangle-exclamation', 'خواندن کاربران ناموفق بود', e.message,
-      `<button class="btn ghost" onclick="App.route()"><i class="fa-solid fa-rotate-right"></i> تلاش دوباره</button>`)}</div>`;
+      `<button class="btn ghost" onclick="App.route(true)"><i class="fa-solid fa-rotate-right"></i> تلاش دوباره</button>`)}</div>`;
     return;
   }
   draw(root);

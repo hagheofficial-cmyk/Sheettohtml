@@ -597,7 +597,7 @@ function conflictDlg(current, onOverwrite) {
       <button class="btn soft" id="cfOverwrite"><i class="fa-solid fa-pen-nib"></i> تغییرات من جایگزین شود</button>
       <button class="btn primary" id="cfReload"><i class="fa-solid fa-arrows-rotate"></i> بارگذاری نسخه‌ی تازه</button>
     </div>`);
-  $('#cfReload', m).addEventListener('click', () => { m.close(); App.route(); });
+  $('#cfReload', m).addEventListener('click', () => { m.close(); App.route(true); });
   $('#cfOverwrite', m).addEventListener('click', () => { m.close(); onOverwrite(); });
   return m;
 }
@@ -1039,12 +1039,16 @@ const App = {
     return { name: parts[0] || 'dashboard', arg: parts[1], arg2: parts[2] };
   },
 
-  async route() {
+  async route(force) {
     if (!this.state) return; // پیش از ورود/بارگذاری داده‌ها رندر نکن
+    const target = this.parseHash();
+    /* روت در حال رندر: اگر همان صفحه دوباره فراخوانی شد (hashchange تکراری،
+       کلیک هم‌زمان روی منو، فراخوانی دستی) رندر فعلی را دست نزن. */
+    if (!force && this._routeRender && this._routeRender.key === target.name + '/' + (target.arg || '')) return this._routeRender.promise;
     const routeRequest = ++this._routeRequest;
     $$('#modalRoot .modal-back').forEach(m => m.close ? m.close() : m.remove());
     clearTimeout(this._dateTimer);
-    const { name, arg, arg2 } = this.parseHash();
+    const { name, arg, arg2 } = target;
     if (window.QCAuth && window.QCAuth.required && !window.QCAuth.can(name)) return this.renderForbidden(name);
     // ناوبری فعال
     $$('.nav-item, .nav-subitem').forEach((a) => {
@@ -1069,13 +1073,22 @@ const App = {
     if (spec.title) this.setTitle(typeof spec.title === 'function' ? spec.title(arg, arg2) : spec.title);
     const view = document.createElement('section'); view.className = 'route-view'; content.replaceChildren(view);
     window.scrollTo(0, 0);
-    try {
-      await spec.render(view, arg, arg2);
-    } catch (e) {
-      if (routeRequest !== this._routeRequest) return;
-      console.error(e);
-      view.innerHTML = `<div class="card">${emptyState('fa-triangle-exclamation', 'خطا در بارگذاری بخش', e.message, `<button class="btn ghost" onclick="App.route()">تلاش دوباره</button>`)}</div>`;
-    }
+    /* روت فعال همین حالا؛ اگر ناوبری تازه‌ای شروع شود، این نما از DOM جدا می‌شود
+       و صفحه‌ها با بررسی `root.isConnected` رندر نیمه‌کاره را رها می‌کنند. */
+    const renderKey = name + '/' + (arg || '');
+    this._activeView = view;
+    const run = (async () => {
+      try {
+        await spec.render(view, arg, arg2);
+      } catch (e) {
+        if (routeRequest !== this._routeRequest) return;
+        console.error(e);
+        view.innerHTML = `<div class="card">${emptyState('fa-triangle-exclamation', 'خطا در بارگذاری بخش', e.message, `<button class="btn ghost" onclick="App.route(true)">تلاش دوباره</button>`)}</div>`;
+      }
+    })();
+    this._routeRender = { key: renderKey, promise: run };
+    await run;
+    if (this._routeRender && this._routeRender.promise === run) this._routeRender = null;
     if (routeRequest === this._routeRequest) this.closeSidebar();
   },
 

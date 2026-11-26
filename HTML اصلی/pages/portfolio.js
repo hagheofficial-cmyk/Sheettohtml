@@ -46,7 +46,11 @@ async function render(root, arg) {
       }
       refresh();
     } });
-  $('#pTeamSlot').replaceWith(msTeams);
+  /* اسلات تیم فقط داخل همین نما؛ اگر ناوبری تازه‌ای شروع شده باشد (یا نما از DOM
+     جدا شده باشد) رندر را رها می‌کنیم تا به عنصر نماهای دیگر دست نزنیم. */
+  const teamSlot = $('#pTeamSlot', root);
+  if (!teamSlot || !root.isConnected) return;
+  teamSlot.replaceWith(msTeams);
 
   /* ------------------------- فهرست اصلی کارشناسان با دیتا ------------------------- */
   function periodQ() {
@@ -102,7 +106,7 @@ async function render(root, arg) {
       .filter((x) => x[1] > 0).map((x) => `<span class="badge bad">${x[0]}: ${fa(x[1])}</span>`).join(' ') || '-';
   }
   function clearProfile() {
-    profileId++; curAgent = null; curData = null; $('#pSearch').value = '';
+    profileId++; curAgent = null; curData = null; const search = $('#pSearch', root); if (search) search.value = '';
     if(profileModal && profileModal.isConnected) profileModal.close();
     profileModal=null;profileBody=null;historyCalls=[];App.clearCharts();
   }
@@ -128,7 +132,7 @@ async function render(root, arg) {
   }
 
   function renderSugg() {
-    const list = matchAgents($('#pSearch').value).slice(0, 12);
+    const list = matchAgents($('#pSearch', root) ? $('#pSearch', root).value : '').slice(0, 12);
     if (!list.length) { sugg.style.display = 'none'; sugg.innerHTML = ''; return; }
     sugg.innerHTML = list.map(a => `
       <button class="btn ghost" style="display:flex;justify-content:space-between;width:100%;border-radius:0;border-bottom:1px solid var(--border)" data-name="${esc(a.name)}">
@@ -143,13 +147,14 @@ async function render(root, arg) {
     }));
   }
 
-  $('#pSearch').addEventListener('input', debounce(renderSugg, 150));
-  $('#pSearch').addEventListener('focus', renderSugg);
-  $('#pSearch').addEventListener('blur', () => setTimeout(() => { sugg.style.display = 'none'; }, 180));
-  $('#pSearch').addEventListener('keydown', (e) => {
+  const searchBox = $('#pSearch', root);
+  searchBox.addEventListener('input', debounce(renderSugg, 150));
+  searchBox.addEventListener('focus', renderSugg);
+  searchBox.addEventListener('blur', () => setTimeout(() => { sugg.style.display = 'none'; }, 180));
+  searchBox.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
-      const list = matchAgents($('#pSearch').value);
-      if (list.length) { pickAgent(list[0].name); $('#pSugg').style.display = 'none'; }
+      const list = matchAgents(searchBox.value);
+      if (list.length) { pickAgent(list[0].name); const box = $('#pSugg', root); if (box) box.style.display = 'none'; }
     }
   });
 
@@ -180,7 +185,8 @@ async function render(root, arg) {
     });
   }
   async function pickAgent(name) {
-    $('#pSearch').value=name;ensurePopup();curAgent=name;await load(name);
+    const search = $('#pSearch', root); if (search) search.value = name;
+    ensurePopup();curAgent=name;await load(name);
   }
 
   $('#pReset').addEventListener('click', () => {
@@ -457,6 +463,20 @@ async function render(root, arg) {
         <div class="summary-block"><small>تعداد کل ریت‌ها</small><strong>${fa(T.count+S.count+Ph.count)}</strong></div><div class="summary-block"><small>ریت‌های نمره‌دار</small><strong>${fa(T.scoredCount+S.scoredCount+Ph.scoredCount)}</strong></div>
         <div class="summary-block"><small>ردلاین‌ها؛ تیکت / سوشال / تماس</small><strong>${fa(T.redlineZero)} / ${fa(S.rows.filter(r=>QCReports.hasRedline(r,'social')).length)} / ${fa(Ph.redlineCount)}</strong></div></div>
 
+      ${(T.count + S.count + Ph.count) === 0 ? `<div class="card" style="margin-bottom:16px;border-color:rgba(251,191,36,.35)">
+        <div class="card-pad" style="display:flex;gap:12px;align-items:flex-start">
+          <span style="font-size:20px;color:#fbbf24;line-height:1"><i class="fa-solid fa-circle-info"></i></span>
+          <div style="flex:1">
+            <b>در بازه‌ی «${esc(periodLabel)}» هیچ ریتی برای این کارشناس ثبت نشده است.</b>
+            <div style="font-size:12px;color:var(--muted);margin-top:6px;line-height:1.9">
+              دلیل معمول: بازه‌ی بالای صفحه روی ماه جاری است و داده‌ی این کارشناس برای ماه‌های قبل ثبت شده.
+              برای دیدن همه‌ی سوابق، بازه‌ی سراسری را پاک کنید (فیلدهای «از/تا» خالی و «اعمال») یا از دکمه‌های بازه‌ی آماده، ماهِ موردنظر را انتخاب کنید.
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+              <button class="btn soft" id="pSeeAll"><i class="fa-solid fa-calendar-days"></i> نمایش همه‌ی تاریخ‌ها</button>
+            </div>
+          </div>
+        </div></div>` : ''}
       ${scorecard(d)}
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-bottom:16px">
         ${kpi('fa-ticket', 'ارزیابی تیکت', `${fa(T.count)}`,
@@ -521,6 +541,8 @@ async function render(root, arg) {
 
     body.insertAdjacentHTML('beforeend', `<div class="profile-image-note">گزارش عملکرد ${esc(a.name)} · ${esc(periodLabel)}<br>مبنا: تاریخ بررسی هر ریت. نمره‌ی خالی صفر نیست؛ میانگین بر نمره‌های معتبر وزن‌دار است. 1 = رعایت، 0 = عدم رعایت، - = موضوعیت نداشته و خارج از مخرج نرخ؛ — = ثبت‌نشده. اقدام‌ها جدا از بازه‌ی ارزیابی‌اند.</div>`);
     bindCallRedlines($('#pCallHistory', body) || body, historyCalls);
+    const seeAll = $('#pSeeAll', body);
+    if (seeAll) seeAll.addEventListener('click', () => App.setDateRange({ from: '', to: '', preset: 'all' }));
     if (d.actions.length || true) {
       const wrap = $('#pActionsWrap');
       $('#pAddAction').addEventListener('click', () => {
@@ -632,7 +654,11 @@ async function render(root, arg) {
     }
   }
 
-  App.onDateRangeChange(refresh);
+  /* با تغییر بازه، فهرست و پرونده‌ی باز هر دو تازه شوند (و پاپ‌آپ بسته نشود). */
+  App.onDateRangeChange(async () => {
+    await renderMaster();
+    if (curAgent) await load(curAgent);
+  });
   await renderMaster();
   if (arg && master.isConnected) await pickAgent(decodeURIComponent(arg));
 }

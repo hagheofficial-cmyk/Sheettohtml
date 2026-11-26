@@ -213,3 +213,54 @@ test('analysis keeps the horizontal criteria matrix and drops the two removed ch
   assert.equal(w.App.charts.length, 0);
   assert.ok(w.document.querySelector('#content .tbl'), 'ماتریس/جدول معیارها باقی می‌ماند');
 });
+
+/* باگ گزارش‌شده در نسخه‌ی Apps Script: از «تحلیل ریت تماس» روی ردیف کارشناس
+ * کلیک می‌شد، صفحه به «پرونده کارشناس» می‌رفت و پاپ‌آپ خالی/خطای
+ * «Cannot read properties of null (reading 'replaceWith')» می‌داد، چون ناوبری
+ * هم‌زمان دو رندر را شروع می‌کند و رندر اول با سلکتورهای سراسری به نمای دوم
+ * دست می‌زد. این تست همان توالی را بازتولید می‌کند.
+ */
+test('overlapping navigations never leave the expert portfolio half-rendered', async (t) => {
+  const { w, dom, errors } = browser(); t.after(() => dom.window.close());
+  await w.App.boot(); w.App.bindDateRangeUI();
+  /* دو ناوبری پشت‌سرهم بدون انتظار — همان چیزی که hashchange/کلیک دوگانه می‌سازد */
+  w.location.hash = '#/dashboard';
+  const a = w.App.route();
+  w.location.hash = '#/portfolio';
+  const b = w.App.route();
+  await Promise.all([a, b]);
+  await settle();
+  const content = w.document.querySelector('#content');
+  assert.equal(content.textContent.includes('خطا در بارگذاری بخش'), false);
+  assert.ok(content.querySelector('#pAll'));
+  const names = [...content.querySelectorAll('#pAll tbody tr')].map((tr) => tr.dataset.name);
+  for (const agent of fixture().agents) assert.ok(names.includes(agent.name), agent.name + ' در فهرست است');
+  assert.ok(content.querySelector('#pTeamSlot') === null, 'اسلات تیم با کنترل چندانتخابی جایگزین شده است');
+  assert.deepEqual(errors, []);
+  /* کلیک روی سطر = پاپ‌آپ پُر، نه خالی */
+  content.querySelector('#pAll tbody tr[data-name="کارشناس الف"]').click();
+  await settle();
+  const body = w.document.querySelector('#pBody');
+  assert.ok(body, 'پاپ‌آپ پرونده باز شد');
+  assert.ok(body.textContent.includes('کارشناس الف'));
+  assert.ok(body.textContent.includes('سوابق ریت تماس'));
+  assert.ok(body.querySelectorAll('.call-log-item').length > 0, 'تماس‌ها داخل پاپ‌آپ دیده می‌شوند');
+});
+
+test('portfolio explains an empty result for the current range and offers all dates', async (t) => {
+  /* داده‌ی نمونه در 1405/06 است؛ بازه‌ی پیش‌فرض «ماه جاری» هیچ رکوردی ندارد */
+  const data = fixture(); data.settings.defaultPreset = 'cur';
+  const { w, dom } = browser('public', data); t.after(() => dom.window.close());
+  await w.App.boot(); w.App.bindDateRangeUI();
+  await go(w, 'portfolio');
+  w.document.querySelector('#pAll tbody tr[data-name="کارشناس الف"]').click();
+  await settle();
+  let body = w.document.querySelector('#pBody');
+  assert.ok(body, 'پاپ‌آپ حتی بدون داده باز می‌شود');
+  assert.ok(body.textContent.includes('هیچ ریتی برای این کارشناس'), 'دلیل خالی‌بودن نوشته می‌شود');
+  body.querySelector('#pSeeAll').click();
+  await settle(); await settle();
+  body = w.document.querySelector('#pBody');
+  assert.equal(body.textContent.includes('هیچ ریتی برای این کارشناس'), false);
+  assert.ok(body.querySelectorAll('.call-log-item').length > 0, 'با «همه تاریخ‌ها» تماس‌ها می‌آیند');
+});

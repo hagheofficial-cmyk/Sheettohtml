@@ -6466,7 +6466,7 @@ function conflictDlg(current, onOverwrite) {
       <button class="btn soft" id="cfOverwrite"><i class="fa-solid fa-pen-nib"></i> تغییرات من جایگزین شود</button>
       <button class="btn primary" id="cfReload"><i class="fa-solid fa-arrows-rotate"></i> بارگذاری نسخه‌ی تازه</button>
     </div>`);
-  $('#cfReload', m).addEventListener('click', () => { m.close(); App.route(); });
+  $('#cfReload', m).addEventListener('click', () => { m.close(); App.route(true); });
   $('#cfOverwrite', m).addEventListener('click', () => { m.close(); onOverwrite(); });
   return m;
 }
@@ -6908,12 +6908,16 @@ const App = {
     return { name: parts[0] || 'dashboard', arg: parts[1], arg2: parts[2] };
   },
 
-  async route() {
+  async route(force) {
     if (!this.state) return; // پیش از ورود/بارگذاری داده‌ها رندر نکن
+    const target = this.parseHash();
+    /* روت در حال رندر: اگر همان صفحه دوباره فراخوانی شد (hashchange تکراری،
+       کلیک هم‌زمان روی منو، فراخوانی دستی) رندر فعلی را دست نزن. */
+    if (!force && this._routeRender && this._routeRender.key === target.name + '/' + (target.arg || '')) return this._routeRender.promise;
     const routeRequest = ++this._routeRequest;
     $$('#modalRoot .modal-back').forEach(m => m.close ? m.close() : m.remove());
     clearTimeout(this._dateTimer);
-    const { name, arg, arg2 } = this.parseHash();
+    const { name, arg, arg2 } = target;
     if (window.QCAuth && window.QCAuth.required && !window.QCAuth.can(name)) return this.renderForbidden(name);
     // ناوبری فعال
     $$('.nav-item, .nav-subitem').forEach((a) => {
@@ -6938,13 +6942,22 @@ const App = {
     if (spec.title) this.setTitle(typeof spec.title === 'function' ? spec.title(arg, arg2) : spec.title);
     const view = document.createElement('section'); view.className = 'route-view'; content.replaceChildren(view);
     window.scrollTo(0, 0);
-    try {
-      await spec.render(view, arg, arg2);
-    } catch (e) {
-      if (routeRequest !== this._routeRequest) return;
-      console.error(e);
-      view.innerHTML = `<div class="card">${emptyState('fa-triangle-exclamation', 'خطا در بارگذاری بخش', e.message, `<button class="btn ghost" onclick="App.route()">تلاش دوباره</button>`)}</div>`;
-    }
+    /* روت فعال همین حالا؛ اگر ناوبری تازه‌ای شروع شود، این نما از DOM جدا می‌شود
+       و صفحه‌ها با بررسی `root.isConnected` رندر نیمه‌کاره را رها می‌کنند. */
+    const renderKey = name + '/' + (arg || '');
+    this._activeView = view;
+    const run = (async () => {
+      try {
+        await spec.render(view, arg, arg2);
+      } catch (e) {
+        if (routeRequest !== this._routeRequest) return;
+        console.error(e);
+        view.innerHTML = `<div class="card">${emptyState('fa-triangle-exclamation', 'خطا در بارگذاری بخش', e.message, `<button class="btn ghost" onclick="App.route(true)">تلاش دوباره</button>`)}</div>`;
+      }
+    })();
+    this._routeRender = { key: renderKey, promise: run };
+    await run;
+    if (this._routeRender && this._routeRender.promise === run) this._routeRender = null;
     if (routeRequest === this._routeRequest) this.closeSidebar();
   },
 
@@ -10140,7 +10153,11 @@ async function render(root, arg) {
       }
       refresh();
     } });
-  $('#pTeamSlot').replaceWith(msTeams);
+  /* اسلات تیم فقط داخل همین نما؛ اگر ناوبری تازه‌ای شروع شده باشد (یا نما از DOM
+     جدا شده باشد) رندر را رها می‌کنیم تا به عنصر نماهای دیگر دست نزنیم. */
+  const teamSlot = $('#pTeamSlot', root);
+  if (!teamSlot || !root.isConnected) return;
+  teamSlot.replaceWith(msTeams);
 
   /* ------------------------- فهرست اصلی کارشناسان با دیتا ------------------------- */
   function periodQ() {
@@ -10196,7 +10213,7 @@ async function render(root, arg) {
       .filter((x) => x[1] > 0).map((x) => `<span class="badge bad">${x[0]}: ${fa(x[1])}</span>`).join(' ') || '-';
   }
   function clearProfile() {
-    profileId++; curAgent = null; curData = null; $('#pSearch').value = '';
+    profileId++; curAgent = null; curData = null; const search = $('#pSearch', root); if (search) search.value = '';
     if(profileModal && profileModal.isConnected) profileModal.close();
     profileModal=null;profileBody=null;historyCalls=[];App.clearCharts();
   }
@@ -10222,7 +10239,7 @@ async function render(root, arg) {
   }
 
   function renderSugg() {
-    const list = matchAgents($('#pSearch').value).slice(0, 12);
+    const list = matchAgents($('#pSearch', root) ? $('#pSearch', root).value : '').slice(0, 12);
     if (!list.length) { sugg.style.display = 'none'; sugg.innerHTML = ''; return; }
     sugg.innerHTML = list.map(a => `
       <button class="btn ghost" style="display:flex;justify-content:space-between;width:100%;border-radius:0;border-bottom:1px solid var(--border)" data-name="${esc(a.name)}">
@@ -10237,13 +10254,14 @@ async function render(root, arg) {
     }));
   }
 
-  $('#pSearch').addEventListener('input', debounce(renderSugg, 150));
-  $('#pSearch').addEventListener('focus', renderSugg);
-  $('#pSearch').addEventListener('blur', () => setTimeout(() => { sugg.style.display = 'none'; }, 180));
-  $('#pSearch').addEventListener('keydown', (e) => {
+  const searchBox = $('#pSearch', root);
+  searchBox.addEventListener('input', debounce(renderSugg, 150));
+  searchBox.addEventListener('focus', renderSugg);
+  searchBox.addEventListener('blur', () => setTimeout(() => { sugg.style.display = 'none'; }, 180));
+  searchBox.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
-      const list = matchAgents($('#pSearch').value);
-      if (list.length) { pickAgent(list[0].name); $('#pSugg').style.display = 'none'; }
+      const list = matchAgents(searchBox.value);
+      if (list.length) { pickAgent(list[0].name); const box = $('#pSugg', root); if (box) box.style.display = 'none'; }
     }
   });
 
@@ -10274,7 +10292,8 @@ async function render(root, arg) {
     });
   }
   async function pickAgent(name) {
-    $('#pSearch').value=name;ensurePopup();curAgent=name;await load(name);
+    const search = $('#pSearch', root); if (search) search.value = name;
+    ensurePopup();curAgent=name;await load(name);
   }
 
   $('#pReset').addEventListener('click', () => {
@@ -10551,6 +10570,20 @@ async function render(root, arg) {
         <div class="summary-block"><small>تعداد کل ریت‌ها</small><strong>${fa(T.count+S.count+Ph.count)}</strong></div><div class="summary-block"><small>ریت‌های نمره‌دار</small><strong>${fa(T.scoredCount+S.scoredCount+Ph.scoredCount)}</strong></div>
         <div class="summary-block"><small>ردلاین‌ها؛ تیکت / سوشال / تماس</small><strong>${fa(T.redlineZero)} / ${fa(S.rows.filter(r=>QCReports.hasRedline(r,'social')).length)} / ${fa(Ph.redlineCount)}</strong></div></div>
 
+      ${(T.count + S.count + Ph.count) === 0 ? `<div class="card" style="margin-bottom:16px;border-color:rgba(251,191,36,.35)">
+        <div class="card-pad" style="display:flex;gap:12px;align-items:flex-start">
+          <span style="font-size:20px;color:#fbbf24;line-height:1"><i class="fa-solid fa-circle-info"></i></span>
+          <div style="flex:1">
+            <b>در بازه‌ی «${esc(periodLabel)}» هیچ ریتی برای این کارشناس ثبت نشده است.</b>
+            <div style="font-size:12px;color:var(--muted);margin-top:6px;line-height:1.9">
+              دلیل معمول: بازه‌ی بالای صفحه روی ماه جاری است و داده‌ی این کارشناس برای ماه‌های قبل ثبت شده.
+              برای دیدن همه‌ی سوابق، بازه‌ی سراسری را پاک کنید (فیلدهای «از/تا» خالی و «اعمال») یا از دکمه‌های بازه‌ی آماده، ماهِ موردنظر را انتخاب کنید.
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+              <button class="btn soft" id="pSeeAll"><i class="fa-solid fa-calendar-days"></i> نمایش همه‌ی تاریخ‌ها</button>
+            </div>
+          </div>
+        </div></div>` : ''}
       ${scorecard(d)}
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-bottom:16px">
         ${kpi('fa-ticket', 'ارزیابی تیکت', `${fa(T.count)}`,
@@ -10615,6 +10648,8 @@ async function render(root, arg) {
 
     body.insertAdjacentHTML('beforeend', `<div class="profile-image-note">گزارش عملکرد ${esc(a.name)} · ${esc(periodLabel)}<br>مبنا: تاریخ بررسی هر ریت. نمره‌ی خالی صفر نیست؛ میانگین بر نمره‌های معتبر وزن‌دار است. 1 = رعایت، 0 = عدم رعایت، - = موضوعیت نداشته و خارج از مخرج نرخ؛ — = ثبت‌نشده. اقدام‌ها جدا از بازه‌ی ارزیابی‌اند.</div>`);
     bindCallRedlines($('#pCallHistory', body) || body, historyCalls);
+    const seeAll = $('#pSeeAll', body);
+    if (seeAll) seeAll.addEventListener('click', () => App.setDateRange({ from: '', to: '', preset: 'all' }));
     if (d.actions.length || true) {
       const wrap = $('#pActionsWrap');
       $('#pAddAction').addEventListener('click', () => {
@@ -10726,7 +10761,11 @@ async function render(root, arg) {
     }
   }
 
-  App.onDateRangeChange(refresh);
+  /* با تغییر بازه، فهرست و پرونده‌ی باز هر دو تازه شوند (و پاپ‌آپ بسته نشود). */
+  App.onDateRangeChange(async () => {
+    await renderMaster();
+    if (curAgent) await load(curAgent);
+  });
   await renderMaster();
   if (arg && master.isConnected) await pickAgent(decodeURIComponent(arg));
 }
@@ -12892,7 +12931,7 @@ async function render(root) {
   try { await load(); }
   catch (e) {
     root.innerHTML = `<div class="card">${emptyState('fa-triangle-exclamation', 'خواندن کاربران ناموفق بود', e.message,
-      `<button class="btn ghost" onclick="App.route()"><i class="fa-solid fa-rotate-right"></i> تلاش دوباره</button>`)}</div>`;
+      `<button class="btn ghost" onclick="App.route(true)"><i class="fa-solid fa-rotate-right"></i> تلاش دوباره</button>`)}</div>`;
     return;
   }
   draw(root);

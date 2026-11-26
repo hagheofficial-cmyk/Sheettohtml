@@ -275,8 +275,12 @@ test('standalone Apps Script: ورود با رمز، دسترسی هر کارش�
     { name: 'دوره قبل', from: C.formatJalali(prev.from), to: C.formatJalali(prev.to) },
     { name: 'دوره جاری', from: C.formatJalali(cur.from), to: C.formatJalali(cur.to) }
   ];
+  /* تاریخ رکورد نمونه از «ماه جاری» گرفته می‌شود، نه یک ماه ثابت؛ تب Fiscal_Months
+   * هم نسبت به همین امروز ساخته می‌شود، پس تست در هر ماه میلادی/شمسی سبز می‌ماند. */
+  const sampleDay = C.formatJalali(cur.from);
+  const sampleMonth = sampleDay.slice(0, 7);
   const ticketFor = (agentName, team, code, qcAgent) => ({
-    qcAgent: qcAgent, reviewDate: '1405/06/01', ticketDate: '1405/06/01',
+    qcAgent: qcAgent, reviewDate: sampleDay, ticketDate: sampleDay,
     agentName: agentName, team: team, ticketCode: code,
     q1: '1', q2: '1', q3: '0', q4: '1', redline: '0', comment: 'gas'
   });
@@ -412,9 +416,9 @@ test('standalone Apps Script: ورود با رمز، دسترسی هر کارش�
   assert.deepEqual([...summary.head].slice(0, 4), ['month', 'monthLabel', 'fiscal', 'agent']);
   assert.ok(summary.rows.length >= 1);
   assert.ok(summary.rows.some((row) => summary.col(row, 'agent') === target.name));
-  /* رکورد نمونه در ۱۴۰۵/۰۶ است؛ نام ماه مالی همان بازه‌ی نوشته‌شده روی شیت می‌شود */
+  /* رکورد نمونه در ماه جاری ثبت شد؛ نام ماه مالی همان بازه‌ی نوشته‌شده روی شیت می‌شود */
   const ticketRow = summary.rows.find((row) => summary.col(row, 'agent') === target.name);
-  assert.equal(String(summary.col(ticketRow, 'month')), '1405/06');
+  assert.equal(String(summary.col(ticketRow, 'month')), sampleMonth);
   assert.ok(months.some((m) => String(summary.col(ticketRow, 'fiscal')) === m.name),
     'ستون fiscal از تب Fiscal_Months پر می‌شود: ' + summary.col(ticketRow, 'fiscal'));
   const apiSummary = api('GET', '/api/monthly-summary', {}, token2);
@@ -684,4 +688,75 @@ test('standalone Apps Script: ستون اختصاصی هر کارشناس QC س�
   assert.equal(dropped.status, 200, JSON.stringify(dropped.data));
   assert.equal(column('هادی رضایی'), -1, 'با حذف کارشناس QC، ستونش برداشته می‌شود');
   assert.ok(column('مبینا') > 0, 'بقیه‌ی ستون‌ها دست‌نخورده‌اند');
+});
+
+/* رگرسیون باگ گزارش‌شده: در باندل Apps Script صفحه‌ی «پرونده کارشناس» با
+ * «Cannot read properties of null (reading 'replaceWith')» می‌افتاد و پاپ‌آپ
+ * کارشناس خالی می‌ماند. این تست همان باندل تولیدی (Index.html) را در jsdom
+ * بالا می‌آورد و مسیر واقعی «تحلیل ریت تماس → کلیک روی ردیف کارشناس» را
+ * با پل google.script.run اجرا می‌کند.
+ */
+test('Apps Script bundle: پرونده کارشناس و پاپ‌آپ کارشناس با داده بالا می‌آیند', async (t) => {
+  const { JSDOM } = require('jsdom');
+  const C = require('../shared/calc');
+  const { context } = createAppsScriptContext();
+  context.setupStandaloneApp();
+  const api = (method, url, body, token) => context.crmqcApi(method, url, body || {}, token || '');
+  const boot = api('GET', '/api/bootstrap').data;
+  const admin = api('POST', '/api/auth/setup', { name: 'مدیر تست', password: 'admin-1234' });
+  assert.equal(admin.status, 200, JSON.stringify(admin.data));
+  const token = admin.data.token;
+  const target = boot.agents[0];
+  const today = C.formatJalali(C.todayJalali());
+  for (const [code, score] of [['NAV-1', 100], ['NAV-2', 80]]) {
+    const saved = api('POST', '/api/tickets', {
+      qcAgent: boot.qcAgents[0], reviewDate: today, ticketDate: today, agentName: target.name, team: target.team,
+      ticketCode: code, q1: '1', q2: '1', q3: '1', q4: '1', redline: '0', comment: 'nav'
+    }, token);
+    assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  }
+
+  const html = fs.readFileSync(path.join(__dirname, '..', 'apps-script-full', 'Index.html'), 'utf8');
+  const dom = new JSDOM(html, { url: 'https://script.google.com/macros/s/test/exec', runScripts: 'dangerously', pretendToBeVisual: true });
+  t.after(() => dom.window.close());
+  const w = dom.window;
+  w.scrollTo = () => {}; w.HTMLElement.prototype.scrollIntoView = () => {};
+  w.CSS = { escape: (s) => String(s).replace(/["\\]/g, '\\$&') };
+  w.HTMLCanvasElement.prototype.getContext = () => null;
+  w.Chart = class { static defaults = { font: {} }; destroy() {} update() {} };
+  w.google = { script: { run: (() => {
+    function make(ok, fail) {
+      return { withSuccessHandler(fn) { return make(fn, fail); }, withFailureHandler(fn) { return make(ok, fn); },
+        crmqcApi(method, url, body) {
+          const packet = api(method, url, body, token);
+          setTimeout(() => (packet.status >= 200 && packet.status < 300 ? ok && ok(packet) : fail && fail(new Error(String(packet.data && packet.data.error)))), 0);
+          return this;
+        } };
+    }
+    return make(null, null);
+  })() } };
+  await new Promise((resolve) => { if (w.document.readyState === 'complete') resolve(); else w.addEventListener('load', resolve, { once: true }); });
+  await w.App.boot();
+  w.App.startSyncWatch = () => {};
+  w.App.applyTheme = () => {};
+  w.App.lightweight = () => false;
+
+  /* دو ناوبری پشت‌سرهم: همان چیزی که در مرورگر دو رندر هم‌زمان می‌سازد */
+  w.location.hash = '#/portfolio';
+  w.location.hash = '#/portfolio';
+  await new Promise((r) => setTimeout(r, 900));
+  const content = w.document.querySelector('#content');
+  assert.equal(content.textContent.includes('خطا در بارگذاری بخش'), false, 'صفحه‌ی پرونده بدون کرش رندر شد');
+  assert.ok(content.querySelector('#pAll'), 'فهرست کارشناسان رندر شد');
+  assert.equal(content.querySelector('#pTeamSlot'), null, 'اسلات تیم با کنترل چندانتخابی جایگزین شده است');
+
+  const row = content.querySelector(`#pAll tbody tr[data-name="${target.name}"]`);
+  assert.ok(row, 'ردیف کارشناس در فهرست است');
+  row.click();
+  await new Promise((r) => setTimeout(r, 900));
+  const body = w.document.querySelector('#pBody');
+  assert.ok(body, 'پاپ‌آپ پرونده باز شد');
+  assert.ok(body.innerHTML.length > 4000, 'پاپ‌آپ خالی نیست');
+  assert.ok(body.textContent.includes(target.name));
+  assert.ok(body.textContent.includes('تعداد کل ریت‌ها'), 'خلاصه‌ی نمره‌ها در پاپ‌آپ هست');
 });
