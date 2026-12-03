@@ -93,16 +93,9 @@ async function download(source, filename, prepare) {
 
 /* PDF از همان تصویر ساخته می‌شود: متن فارسی به‌صورت گرافیکی می‌ماند و نیازی
  * به فونت فارسی داخل jsPDF نیست. تصویر بلند به صفحه‌های A4 بریده می‌شود. */
-function jsPdf() {
+async function downloadPdf(source, filename, prepare) {
   const lib = window.jspdf && (window.jspdf.jsPDF || window.jspdf);
   if (!lib) throw new Error('کتابخانه‌ی PDF بارگذاری نشده است');
-  return lib;
-}
-
-/* ساخت PDF از همان canvas؛ نتیجه به‌صورت داده برمی‌گردد تا هم دانلود تکی و هم
- * ZIP گروهی از یک مسیر استفاده کنند (بدون دو بار رندر کردن کارنامه). */
-async function buildPdf(source, prepare) {
-  const lib = jsPdf();
   const canvas = await toCanvas(source, prepare);
   const pdf = new lib({ unit: 'pt', format: 'a4', orientation: 'portrait', compress: true });
   const pageWidth = pdf.internal.pageSize.getWidth();
@@ -127,42 +120,9 @@ async function buildPdf(source, prepare) {
     page++;
     offset += height;
   }
-  const out = pdf.output('arraybuffer');
-  return { bytes: new Uint8Array(out), pages: page, width: canvas.width, height: canvas.height };
+  pdf.save(fileName(filename, 'pdf'));
+  return { pages: page, width: canvas.width, height: canvas.height };
 }
 
-async function downloadPdf(source, filename, prepare) {
-  const built = await buildPdf(source, prepare);
-  const url = URL.createObjectURL(new Blob([built.bytes], { type: 'application/pdf' }));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = fileName(filename, 'pdf');
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-  return { pages: built.pages, width: built.width, height: built.height };
-}
-
-/* ZIP از چند فایل PDF (کارنامه‌ی گروهی). ورودی: [{name, bytes}] */
-async function downloadZip(files, zipName) {
-  const Zip = window.JSZip;
-  if (!Zip) throw new Error('کتابخانه‌ی ZIP بارگذاری نشده است');
-  if (!files || !files.length) throw new Error('فایلی برای ساخت ZIP وجود ندارد');
-  const zip = new Zip();
-  const folder = zip.folder(String(zipName || 'کارنامه‌ها'));
-  files.forEach((file) => folder.file(fileName(file.name, 'pdf'), file.bytes, { binary: true }));
-  const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = String(zipName || 'کارنامه‌ها').replace(/[\\/:*?"<>|]/g, '-') + '.zip';
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-  return { count: files.length, size: blob.size };
-}
-
-window.QCCapture = { download, downloadPdf, buildPdf, downloadZip, toCanvas };
+window.QCCapture = { download, downloadPdf, toCanvas };
 })();

@@ -11,8 +11,6 @@ async function render(root, arg) {
       <div class="ph-ic"><i class="fa-solid fa-id-card-clip"></i></div>
       <div><h2>پرونده کارشناس</h2><p>همه‌ی کارشناسان مدیریت کارشناسان — کلیک روی هر سطر برای نمره‌ها، معیارها و جزئیات هر تماس</p></div>
       <div class="spacer"></div>
-      <button class="btn primary" id="pZip" title="کارنامه‌ی PDF همه‌ی کارشناسان تیمِ انتخاب‌شده در یک فایل ZIP">
-        <i class="fa-solid fa-file-zipper"></i> دانلود کلی کارنامه‌ها</button>
     </div>
 
     <div class="card" style="margin-bottom:16px">
@@ -655,112 +653,6 @@ async function render(root, arg) {
       if (button && button.isConnected) { button.disabled = !curData; button.innerHTML = label; }
     }
   }
-
-  /* ------------------- دانلود کلی کارنامه‌ها (ZIP) -------------------
-   * کارنامه‌ی همه‌ی کارشناسان تیم انتخاب‌شده را یکی‌یکی در همان پاپ‌آپ
-   * می‌سازد و PDF هر کدام را داخل ZIP می‌گذارد. برای اینکه یک تیم بزرگ
-   * مرورگر را قفل نکند: هر کارنامه در یک تیک جدا، با تأخیر کوتاه، و با
-   * نمایش پیشرفت/لغو. کارنامه‌ی بدون داده در ZIP نمی‌آید و در گزارش پایانی
-   * شمرده می‌شود.
-   */
-  let zipRun = null;
-  async function exportZip() {
-    if (zipRun) return toast.info('دانلود گروهی در حال اجراست');
-    const btn = $('#pZip', root);
-    if (!btn) return;
-    const label = btn.innerHTML;
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-    /* فهرست کارشناسان همان فیلتر تیم فعلی، بدون کارشناس بایگانی */
-    const q = periodQ();
-    let rows = [];
-    try {
-      btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-circle-notch spin"></i> آماده‌سازی…';
-      const d = await api.get('/api/portfolio/agents?' + q.toString());
-      const teamSet = new Set(msTeams.getValues());
-      rows = (d.rows || []).filter((r) => (r.totalCount || 0) > 0)
-        .filter((r) => !teamSet.size || teamSet.has(r.team))
-        .filter((r) => {
-          const reg = agents.find((a) => a.name === r.name);
-          return !reg || reg.active !== false;
-        })
-        .sort((a, b) => String(a.name).localeCompare(String(b.name), 'fa'));
-    } catch (e) {
-      btn.disabled = false; btn.innerHTML = label; return toast.error(e.message);
-    }
-    if (!rows.length) {
-      btn.disabled = false; btn.innerHTML = label;
-      return toast.info('در این بازه و تیم، کارشناسی با ریت ثبت‌شده نیست');
-    }
-    const teamLabel = msTeams.getValues().length
-      ? msTeams.getValues().map((t) => QCParse.displayTeam(t)).join('، ')
-      : 'همه تیم‌ها';
-    const scopeLabel = App.dateRange.from || App.dateRange.to
-      ? `از ${App.dateRange.from || 'ابتدا'} تا ${App.dateRange.to || 'انتها'}` : 'همه تاریخ‌ها';
-
-    /* نوار پیشرفت با امکان لغو */
-    const run = zipRun = { cancelled: false };
-    const bar = UI.modal(`<div class="modal-head"><i class="fa-solid fa-file-zipper" style="color:var(--brand)"></i><h3>دانلود کلی کارنامه‌ها</h3><button class="x"><i class="fa-solid fa-xmark"></i></button></div>
-      <div class="modal-body" style="padding:18px;display:flex;flex-direction:column;gap:12px">
-        <div style="font-size:12.5px;color:var(--muted);line-height:2">تیم «${esc(teamLabel)}» · ${esc(scopeLabel)} · ${fa(rows.length)} کارشناس<br>
-          هر کارنامه به‌صورت PDF در فایل ZIP قرار می‌گیرد؛ بسته به تعداد و حجم سوابق چند دقیقه طول می‌کشد.</div>
-        <div style="height:9px;background:rgba(148,163,184,.15);border-radius:999px;overflow:hidden"><div id="pzFill" style="height:100%;width:0%;background:linear-gradient(90deg,var(--brand),var(--violet));transition:width .25s"></div></div>
-        <div id="pzLabel" style="font-size:12px;color:var(--ink-2)">در حال آماده‌سازی…</div>
-        <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn ghost" id="pzCancel">لغو</button></div>
-      </div>`, { className: 'pzip-modal' });
-    const fill = $('#pzFill', bar), state = $('#pzLabel', bar);
-    const closeBar = () => { if (bar && bar.isConnected) { bar.close(); } };
-    const cancel = $('#pzCancel', bar);
-    cancel.addEventListener('click', () => { run.cancelled = true; cancel.disabled = true; state.textContent = 'در حال توقف…'; });
-
-    /* یک کارنامه: پاپ‌آپ را برای همان کارشناس باز/تازه می‌کند و PDF را برمی‌گرداند */
-    async function buildOne(name) {
-      ensurePopup();
-      curAgent = name;
-      await load(name);
-      if (!curData || !profileBody || !profileBody.isConnected) return null;
-      if ((curData.tickets.count + curData.socials.count + curData.calls.count) === 0) return null;
-      App.charts.forEach((chart) => { if (chart.update) chart.update('none'); });
-      const out = await QCCapture.buildPdf(profileBody, revealAll);
-      return { name: `${name} — کارنامه ${curData.scope.from || 'ابتدا'} تا ${curData.scope.to || 'انتها'}`, bytes: out.bytes };
-    }
-
-    const files = [];
-    const skipped = [];
-    try {
-      for (let i = 0; i < rows.length; i++) {
-        if (run.cancelled) break;
-        const name = rows[i].name;
-        state.textContent = `در حال ساخت کارنامه ${fa(i + 1)} از ${fa(rows.length)}: ${name}`;
-        fill.style.width = Math.round((i / rows.length) * 100) + '%';
-        try {
-          const file = await buildOne(name);
-          if (file) files.push(file); else skipped.push(name);
-        } catch (e) {
-          skipped.push(name);
-        }
-        await sleep(220);
-      }
-      if (run.cancelled) { closeBar(); toast.info('دانلود گروهی لغو شد'); return; }
-      if (!files.length) { closeBar(); return toast.info('برای کارشناسان این تیم در این بازه کارنامه‌ای با داده پیدا نشد'); }
-
-      state.textContent = 'در حال بسته‌بندی فایل ZIP…';
-      fill.style.width = '100%';
-      await sleep(60);
-      const zipBase = `کارنامه‌ها — ${teamLabel} — ${App.dateRange.from || 'ابتدا'} تا ${App.dateRange.to || 'انتها'}`;
-      const out = await QCCapture.downloadZip(files, zipBase);
-      closeBar();
-      toast.success(`ZIP آماده شد: ${fa(out.count)} کارنامه${skipped.length ? ` · ${fa(skipped.length)} کارشناس بدون داده` : ''}`, 6000);
-    } catch (e) {
-      closeBar();
-      toast.error(e.message || 'ساخت ZIP ناموفق بود');
-    } finally {
-      zipRun = null;
-      clearProfile();
-      if (btn.isConnected) { btn.disabled = false; btn.innerHTML = label; }
-    }
-  }
-  $('#pZip').addEventListener('click', exportZip);
 
   /* با تغییر بازه، فهرست و پرونده‌ی باز هر دو تازه شوند (و پاپ‌آپ بسته نشود). */
   App.onDateRangeChange(async () => {
