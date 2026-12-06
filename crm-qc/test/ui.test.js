@@ -93,14 +93,15 @@ for (const build of ['public', 'offline']) {
       assert.ok(text('#pBody').includes('ردلاین‌ها'));
       assert.equal(text('#pBody').includes('تفکیک به‌ازای هر تاریخ'), false);
       assert.equal(text('#pBody').includes('تفکیک به‌ازای هر فایل'), false);
-      /* جزئیات کامل همه‌ی تماس‌ها همیشه باز است؛ دکمه‌ی «جزئیات بیشتر» وجود ندارد. */
-      assert.equal($$('#pCallHistory .call-log-item').length, 4);
-      assert.equal($$('#pCallHistory .call-detail-table').length, 4);
+      /* همه‌ی ریت‌ها در یک جدول با یک ردیف مستقل برای هر تماس. */
+      assert.equal($$('table#pCallHistory').length, 1);
+      assert.equal($$('#pCallHistory tbody > tr').length, 4);
       assert.equal(text('#pCallHistory').includes('جزئیات بیشتر'), false);
-      assert.equal($('#pCallDetails-0').hidden, false);
-      const headings = $$('#pCallDetails-0 th').map((node) => node.textContent);
-      assert.deepEqual(headings.slice(0, 2), ['لید', 'شماره تماس']);
-      assert.deepEqual(headings.slice(-3), ['ردلاین', 'تایم مکالمه', 'تاریخ بررسی']);
+      const headings = $$('#pCallHistory thead tr:last-child th').map((node) => node.textContent);
+      assert.deepEqual(headings.slice(0, 5), ['تاریخ بررسی', 'لید و شماره تماس', 'فرم', 'کارشناس QC', 'نمره']);
+      assert.deepEqual(headings.slice(-3), ['ردلاین', 'زمان تماس', 'کامنت QC']);
+      assert.ok(headings.length > 8, 'معیارها ستون‌های مستقل دارند');
+      assert.equal($$('#pCallHistory .profile-elements, #pCallHistory table').length, 0);
       assert.ok(text('#pCallDetails-0').includes('۹۰ ثانیه'));
       assert.ok(text('#pCallDetails-1').includes('زمان شنود: ۴۰ ثانیه'));
       $('#pCallDetails-1 [data-call-redline]').click();
@@ -244,7 +245,8 @@ test('overlapping navigations never leave the expert portfolio half-rendered', a
   assert.ok(body, 'پاپ‌آپ پرونده باز شد');
   assert.ok(body.textContent.includes('کارشناس الف'));
   assert.ok(body.textContent.includes('سوابق ریت تماس'));
-  assert.ok(body.querySelectorAll('.call-log-item').length > 0, 'تماس‌ها داخل پاپ‌آپ دیده می‌شوند');
+  /* بازطراحی پرونده، فهرست کارت‌ها را با ماتریس تک‌جدولی جایگزین کرده است */
+  assert.ok(body.querySelectorAll('#pCallHistory tbody tr.profile-call-row').length > 0, 'تماس‌ها داخل پاپ‌آپ دیده می‌شوند');
 });
 
 test('portfolio explains an empty result for the current range and offers all dates', async (t) => {
@@ -262,5 +264,5 @@ test('portfolio explains an empty result for the current range and offers all da
   await settle(); await settle();
   body = w.document.querySelector('#pBody');
   assert.equal(body.textContent.includes('هیچ ریتی برای این کارشناس'), false);
-  assert.ok(body.querySelectorAll('.call-log-item').length > 0, 'با «همه تاریخ‌ها» تماس‌ها می‌آیند');
+  assert.ok(body.querySelectorAll('#pCallHistory tbody tr.profile-call-row').length > 0, 'با «همه تاریخ‌ها» تماس‌ها می‌آیند');
 });

@@ -627,3 +627,47 @@ body.auth-locked #app { filter: blur(2px); pointer-events: none; }
 }
 [data-theme="light"] .auth-gate { background: radial-gradient(1100px 560px at 82% -10%, rgba(56,189,248,.14), transparent 62%), var(--bg-2); }
 [data-theme="light"] .auth-card { box-shadow: 0 22px 50px rgba(28,52,88,.2); }
+
+/* Compact profile and one row per call evaluation. */
+.profile-content { padding:14px; }
+.profile-content .profile-identity { margin-bottom:10px !important; }
+.profile-content .profile-identity .card-pad { padding:12px 15px; gap:10px !important; }
+.profile-summary { gap:8px; margin-bottom:10px; }
+.profile-summary .summary-block { padding:9px 12px; }
+.profile-summary strong { font-size:18px; }
+.profile-content .profile-source-kpis { gap:10px; margin-bottom:10px !important; }
+.profile-content .profile-source-kpis .card-pad { padding:10px 14px; }
+.profile-content .card-head { padding:11px 14px; }
+.profile-content .history-stack { gap:10px; }
+/* Every criterion is a column in the same viewport-width table. */
+.profile-call-wrap { max-height:none; overflow:visible; }
+table.profile-call-table { width:100%; min-width:0; table-layout:fixed; font-size:clamp(7px, .75vw, 10px); }
+.profile-call-table th, .profile-call-table td { white-space:normal !important; vertical-align:top !important; padding:3px 1px !important; overflow-wrap:anywhere; word-break:break-word; line-height:1.45; font-size:inherit; }
+.profile-call-table th, .profile-call-table td { border-inline-start:1px solid var(--line-soft); }
+.profile-call-table th { position:static; }
+.profile-call-table .profile-criterion-head { text-align:center; }
+.profile-call-table th.profile-legend-head { padding:8px !important; text-align:right; }
+.profile-criterion-legend { display:flex; flex-wrap:wrap; gap:6px 14px; }
+.profile-legend-item { color:var(--ink-2); font-size:10px; line-height:1.8; }
+.profile-legend-item b { color:var(--brand); margin-inline-end:3px; }
+.profile-legend-item small { color:var(--muted); }
+.profile-visually-hidden { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+.profile-criterion-value { text-align:center; }
+.profile-call-table .tri-value, .profile-call-table .pill-score { min-width:0; padding:1px; font-size:inherit; }
+.profile-call-table .badge { max-width:100%; padding:1px; font-size:inherit; }
+.profile-call-table .cell-sub, .profile-call-table .profile-redline-reason { font-size:inherit; }
+.profile-call-comment, .profile-redline-reason { white-space:pre-wrap !important; }
+.profile-redline-reason { margin-top:4px; }
+.qc-weaknesses { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-top:7px; color:var(--bad); font-size:11px; }
+.qc-weakness-tag { background:var(--bad-soft); border-radius:6px; padding:2px 6px; }
+.qc-weakness-none, .qc-comment-empty { color:var(--muted); }
+.qc-comment-empty { margin-top:4px; font-size:11px; }
+/* A capture must expand scrollers and wrap every table, not just call details. */
+.capture-host .history-wrap, .capture-host .table-wrap, .capture-host .table-responsive, .capture-host #pActionsWrap { height:auto !important; max-height:none !important; overflow:visible !important; }
+.capture-host .tbl { width:100%; min-width:0 !important; table-layout:auto; }
+.capture-host .tbl th, .capture-host .tbl td { min-width:0 !important; white-space:normal !important; overflow-wrap:anywhere; word-break:break-word; }
+.capture-host .tbl thead th { position:static; }
+.capture-host .action-row > * { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.capture-host table.profile-call-table { table-layout:fixed; font-size:10px; }
+.capture-host .profile-call-comment, .capture-host .profile-redline-reason { white-space:pre-wrap !important; }
+.capture-host * { animation:none !important; transition:none !important; }

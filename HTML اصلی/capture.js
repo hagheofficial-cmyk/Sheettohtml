@@ -30,6 +30,8 @@ function freezeCanvases(source, copy) {
     const rect = canvas.getBoundingClientRect();
     const image = document.createElement('img');
     image.src = url;
+    // Reserve the chart's aspect ratio before its data URL has loaded.
+    if (rect.width && rect.height) { image.width = Math.round(rect.width); image.height = Math.round(rect.height); }
     image.style.cssText = 'display:block;max-width:100%;height:auto;' +
       (rect.width ? `width:${Math.round(rect.width)}px;` : 'width:100%;');
     target.replaceWith(image);
@@ -52,7 +54,9 @@ function buildHost(source, prepare) {
    * همین عرض است که از جابه‌جایی ستون‌ها در خروجی جلوگیری می‌کند. */
   const width = Math.min(1600, Math.max(1200, Math.round(rect.width || source.scrollWidth || 1200)));
   host.style.width = width + 'px';
-  copy.style.width = width + 'px';
+  host.style.boxSizing = 'border-box';
+  host.style.padding = '0';
+  copy.style.width = '100%';
   document.body.appendChild(host);
   return { host, copy, width };
 }
@@ -60,15 +64,17 @@ function buildHost(source, prepare) {
 async function toCanvas(source, prepare) {
   if (!source || !source.isConnected) throw new Error('پرونده‌ی آماده‌ای برای خروجی وجود ندارد');
   if (typeof window.html2canvas !== 'function') throw new Error('کتابخانه‌ی عکس بارگذاری نشده است');
-  const { host, width } = buildHost(source, prepare);
+  const { host } = buildHost(source, prepare);
   try {
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    const width = Math.ceil(Math.max(host.clientWidth, host.scrollWidth, parseFloat(host.style.width) || 0));
+    host.style.width = width + 'px';
     const height = Math.max(host.scrollHeight, 200);
-    const scale = Math.max(0.3, Math.min(1.6, 30000 / height, 4000 / width, Math.sqrt(24000000 / (width * height))));
+    const scale = Math.min(1.6, 30000 / height, 4000 / width, Math.sqrt(24000000 / (width * height)));
     if (scale < 0.45) UI.toast.info('این بازه سوابق زیادی دارد؛ تصویر کامل طولانی است. برای بررسی ریز مقادیر، خروجی اکسل هم قابل دانلود است.', 6000);
     return await html2canvas(host, {
       backgroundColor: themeBackground(), scale, useCORS: true, logging: false,
-      width, height, windowWidth: width + 80, windowHeight: Math.max(1000, height)
+      width, height, windowWidth: window.innerWidth, windowHeight: window.innerHeight
     });
   } finally { host.remove(); }
 }
@@ -91,37 +97,91 @@ async function download(source, filename, prepare) {
   return { width: canvas.width, height: canvas.height };
 }
 
-/* PDF از همان تصویر ساخته می‌شود: متن فارسی به‌صورت گرافیکی می‌ماند و نیازی
- * به فونت فارسی داخل jsPDF نیست. تصویر بلند به صفحه‌های A4 بریده می‌شود. */
+/* Choose breaks before a row or compact block when possible, so that a
+ * page boundary does not cut text in half. A block taller than one page is
+ * split as a last resort rather than hiding any of its content. */
+function pageBreaks(host) {
+  const top = host.getBoundingClientRect().top;
+  return [...host.querySelectorAll('tr, .card-head, .summary-block, .action-row, .chart-box, .profile-system-brand')]
+    .map(node => { const r = node.getBoundingClientRect(); return { top: Math.floor(r.top - top), bottom: Math.ceil(r.bottom - top) }; })
+    .filter(r => r.bottom > r.top).sort((a, b) => b.top - a.top);
+}
+function tileEnd(offset, proposed, pageSize, blocks) {
+  let end = proposed;
+  const min = offset + Math.max(1, Math.floor(pageSize * 0.2));
+  blocks.forEach(block => {
+    if (block.bottom - block.top <= pageSize && block.top >= min && block.top < end && block.bottom > end) end = block.top;
+  });
+  return end;
+}
+
+/* PDF به صورت تکه‌های مستقل ساخته می‌شود تا محدودیت اندازهٔ canvas
+ * مرورگر باعث حذف انتهای پرونده‌های بلند نشود. */
 async function downloadPdf(source, filename, prepare) {
+  if (!source || !source.isConnected) throw new Error('پرونده‌ی آماده‌ای برای خروجی وجود ندارد');
+  if (typeof window.html2canvas !== 'function') throw new Error('کتابخانه‌ی عکس بارگذاری نشده است');
   const lib = window.jspdf && (window.jspdf.jsPDF || window.jspdf);
   if (!lib) throw new Error('کتابخانه‌ی PDF بارگذاری نشده است');
-  const canvas = await toCanvas(source, prepare);
-  const pdf = new lib({ unit: 'pt', format: 'a4', orientation: 'portrait', compress: true });
-  const pageWidth = pdf.internal.pageSize.getWidth();
-  const pageHeight = pdf.internal.pageSize.getHeight();
-  const margin = 18;
-  const imageWidth = pageWidth - margin * 2;
-  const ratio = imageWidth / canvas.width;
-  const sliceHeight = Math.max(200, Math.floor((pageHeight - margin * 2) / ratio));
-  const background = themeBackground();
-  let offset = 0, page = 0;
-  while (offset < canvas.height) {
-    const height = Math.min(sliceHeight, canvas.height - offset);
-    const slice = document.createElement('canvas');
-    slice.width = canvas.width;
-    slice.height = height;
-    const context = slice.getContext('2d');
-    context.fillStyle = background;
-    context.fillRect(0, 0, slice.width, slice.height);
-    context.drawImage(canvas, 0, offset, canvas.width, height, 0, 0, canvas.width, height);
-    if (page) pdf.addPage();
-    pdf.addImage(slice.toDataURL('image/jpeg', 0.94), 'JPEG', margin, margin, imageWidth, height * ratio);
-    page++;
-    offset += height;
-  }
-  pdf.save(fileName(filename, 'pdf'));
-  return { pages: page, width: canvas.width, height: canvas.height };
+  const { host } = buildHost(source, prepare);
+  try {
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    // Include any remaining overflow in the capture, rather than cutting it off.
+    const width = Math.ceil(Math.max(host.clientWidth, host.scrollWidth, parseFloat(host.style.width) || 0));
+    host.style.width = width + 'px';
+    const height = Math.ceil(Math.max(host.scrollHeight, host.getBoundingClientRect().height));
+    if (!width || !height) throw new Error('ابعاد محتوای PDF قابل محاسبه نیست');
+    const pdf = new lib({ unit: 'pt', format: 'a4', orientation: 'landscape', compress: true });
+    const pageWidth = pdf.internal.pageSize.getWidth(), pageHeight = pdf.internal.pageSize.getHeight();
+    const margin = 18, imageWidth = pageWidth - margin * 2;
+    const sliceHeight = Math.max(1, Math.floor(width * (pageHeight - margin * 2) / imageWidth));
+    const blocks = pageBreaks(host), pages = [];
+    let offset = 0;
+    while (offset < height) {
+      const proposed = Math.min(offset + sliceHeight, height);
+      const end = proposed < height ? tileEnd(offset, proposed, sliceHeight, blocks) : proposed;
+      pages.push({ y: offset, height: end - offset });
+      offset = end;
+    }
+    // Capture several pages at a time. Re-cloning the entire app for every
+    // page is extremely slow, but one canvas for an unlimited profile would
+    // exceed browser limits. Batch size and pixel area remain bounded.
+    const batchLimit = 6000;
+    for (let first = 0; first < pages.length;) {
+      let last = first + 1;
+      while (last < pages.length && pages[last].y + pages[last].height - pages[first].y <= batchLimit) last++;
+      const y = pages[first].y, batchHeight = pages[last - 1].y + pages[last - 1].height - y;
+      const scale = Math.min(1.2, 3000 / width, 6000 / batchHeight, Math.sqrt(12000000 / (width * batchHeight)));
+      const canvas = await window.html2canvas(host, {
+        backgroundColor: themeBackground(), scale, useCORS: true, logging: false,
+        width, height: batchHeight, x: 0, y,
+        windowWidth: window.innerWidth, windowHeight: window.innerHeight, scrollX: 0, scrollY: 0,
+        onclone: (doc, clonedHost) => {
+          if (clonedHost && clonedHost.parentNode === doc.body) {
+            [...doc.body.children].forEach(node => { if (node !== clonedHost && node.tagName !== 'STYLE') node.remove(); });
+          }
+        }
+      });
+      if (!canvas.width || !canvas.height) throw new Error('تصویر یکی از صفحه‌های PDF ساخته نشد');
+      for (let index = first; index < last; index++) {
+        const page = pages[index];
+        const from = Math.round((page.y - y) * canvas.height / batchHeight);
+        const to = Math.round((page.y + page.height - y) * canvas.height / batchHeight);
+        const slice = document.createElement('canvas');
+        slice.width = canvas.width; slice.height = Math.max(1, to - from);
+        const context = slice.getContext('2d');
+        if (!context) throw new Error('ساخت تصویر PDF ممکن نشد');
+        context.fillStyle = themeBackground(); context.fillRect(0, 0, slice.width, slice.height);
+        context.drawImage(canvas, 0, from, canvas.width, slice.height, 0, 0, slice.width, slice.height);
+        if (index) pdf.addPage();
+        pdf.addImage(slice.toDataURL('image/jpeg', 0.94), 'JPEG', margin, margin, imageWidth, page.height * imageWidth / width);
+        slice.width = slice.height = 0;
+      }
+      canvas.width = canvas.height = 0;
+      first = last;
+    }
+    pdf.save(fileName(filename, 'pdf'));
+    return { pages: pages.length, width, height };
+  } finally { host.remove(); }
 }
 
 window.QCCapture = { download, downloadPdf, toCanvas };
