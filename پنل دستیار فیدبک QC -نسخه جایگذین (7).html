@@ -582,19 +582,19 @@
                 <h3 style="color: var(--brand); font-size: 15px; margin-bottom: 8px;"><i class="fa-solid fa-print"></i> پیش‌نمایش صورت‌جلسه</h3>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
                     <label style="font-size:11px; color:var(--ink-soft);">عنوان/ماه کارنامه
-                        <input id="mReportPeriodInput" type="text" placeholder="مثلاً مرداد" oninput="syncMinutesEditableFields()" style="display:block; width:100%; margin-top:4px; background:var(--bg); color:#fff; border:1px solid var(--brand); border-radius:6px; padding:7px; font-family:Vazirmatn;">
+                        <input id="mReportPeriodInput" type="text" placeholder="مثلاً مرداد" oninput="syncMinutesEditableFields(); saveReportEdits()" style="display:block; width:100%; margin-top:4px; background:var(--bg); color:#fff; border:1px solid var(--brand); border-radius:6px; padding:7px; font-family:Vazirmatn;">
                     </label>
-                    <label style="font-size:11px; color:var(--ink-soft);">نمره ماه قبل (اختیاری)
-                        <input id="mPreviousScoreInput" type="number" min="0" max="100" step="0.1" placeholder="مثلاً ۸۷.۵" oninput="syncMinutesEditableFields()" style="display:block; width:100%; margin-top:4px; background:var(--bg); color:#fff; border:1px solid var(--line); border-radius:6px; padding:7px; font-family:Vazirmatn;">
+                    <label style="font-size:11px; color:var(--ink-soft);">میانگین تماس ماه قبل (اختیاری)
+                        <input id="mPreviousScoreInput" type="number" min="0" max="100" step="0.1" placeholder="مثلاً ۸۷.۵" oninput="syncMinutesEditableFields(); saveReportEdits()" style="display:block; width:100%; margin-top:4px; background:var(--bg); color:#fff; border:1px solid var(--line); border-radius:6px; padding:7px; font-family:Vazirmatn;">
                     </label>
                 </div>
                 <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-                    <button class="btn" onclick="document.getElementById('previousScoresJsonInput').click()"><i class="fa-solid fa-file-import"></i> ورود JSON ماه قبل</button>
+                    <button class="btn" onclick="document.getElementById('previousScoresJsonInput').click()"><i class="fa-solid fa-file-import"></i> ورود JSON میانگین تماس ماه قبل</button>
                     <input type="file" id="previousScoresJsonInput" accept=".json,application/json" style="display:none" onchange="importPreviousScoresJson(event)">
-                    <button class="btn" onclick="exportCurrentMonthlyScoresJson()"><i class="fa-solid fa-file-export"></i> خروجی میانگین‌های این ماه</button>
+                    <button class="btn" onclick="exportCurrentMonthlyScoresJson()"><i class="fa-solid fa-file-export"></i> خروجی میانگین تماس این ماه</button>
                     <span id="previousScoresStatus" style="font-size:11px; color:var(--ink-soft); align-self:center;"></span>
                 </div>
-                <textarea id="mCustomNotesInput" placeholder="توضیحات و نکات تکمیلی QC قبل از صدور کارنامه را اینجا بنویسید..." style="width: 100%; min-height: 60px; background: var(--bg); color: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 12px; resize: vertical; font-family: 'Vazirmatn', sans-serif;"></textarea>
+                <textarea oninput="saveReportEdits()" id="mCustomNotesInput" placeholder="توضیحات و نکات تکمیلی QC قبل از صدور کارنامه را اینجا بنویسید..." style="width: 100%; min-height: 60px; background: var(--bg); color: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 12px; resize: vertical; font-family: 'Vazirmatn', sans-serif;"></textarea>
             </div>
             <div style="display: flex; flex-direction: column; gap: 8px; min-width: 180px;">
                 <button class="btn success" onclick="exportMinutesAsImage()" style="color:#fff; background:#10b981;"><i class="fa-solid fa-image"></i> دانلود تصویر صورت‌جلسه</button>
@@ -613,7 +613,7 @@
                 <tr>
                     <td style="padding: 8px; border: 1px solid var(--line); background: #0b111e; font-weight: bold; width: 15%; color: var(--brand);">نام کارشناس:</td>
                     <td style="padding: 8px; border: 1px solid var(--line); width: 35%; font-weight: bold; color: #fff;" id="mExpertName">-</td>
-                    <td style="padding: 8px; border: 1px solid var(--line); background: #0b111e; font-weight: bold; width: 20%; color: var(--brand);">میانگین ترکیبی نهایی:</td>
+                    <td style="padding: 8px; border: 1px solid var(--line); background: #0b111e; font-weight: bold; width: 20%; color: var(--brand);">نمره نهایی وزنی:</td>
                     <td style="padding: 8px; border: 1px solid var(--line); width: 30%; font-weight: bold; color: var(--brand);" id="mCombinedScore">-</td>
                 </tr>
                 <tr id="mTeamScoresRow">
@@ -641,7 +641,7 @@
                     <td style="padding: 8px; border: 1px solid var(--line); color: var(--bad); font-weight: bold;" id="mRedlines">-</td>
                 </tr>
                 <tr id="mPreviousComparisonRow">
-                    <td style="padding:8px; border:1px solid var(--line); background:#0b111e; font-weight:bold; color:var(--brand);">نمره ماه قبل:</td>
+                    <td style="padding:8px; border:1px solid var(--line); background:#0b111e; font-weight:bold; color:var(--brand);">میانگین تماس ماه قبل:</td>
                     <td id="mPreviousScore" style="padding:8px; border:1px solid var(--line); color:#fff;">ثبت نشده</td>
                     <td style="padding:8px; border:1px solid var(--line); background:#0b111e; font-weight:bold; color:var(--brand);">تغییر نسبت به ماه قبل:</td>
                     <td id="mScoreChange" style="padding:8px; border:1px solid var(--line); font-weight:bold;">—</td>
@@ -652,6 +652,11 @@
                 <span style="font-size: 11.5px; color: var(--ink-soft);"><i class="fa-regular fa-calendar"></i> <b>تاریخ صدور:</b> <span id="mIssuanceDate">-</span></span>
             </div>
 
+            <div style="margin-bottom:15px;" id="mSupplementarySection">
+                <h4 style="font-size:12.5px; border-bottom:2px solid var(--line); padding-bottom:6px; color:var(--brand);">داده‌های تکمیلی کارنامه</h4>
+                <div id="mSupplementaryZone" style="font-size:12px; line-height:2; padding:6px;"></div>
+            </div>
+
             <div style="margin-bottom: 15px;">
                 <h4 style="font-size: 12.5px; border-bottom: 2px solid var(--line); padding-bottom: 6px; color: var(--bad); font-weight: bold; margin-bottom: 8px;"><i class="fa-solid fa-triangle-exclamation"></i> ردلاین‌های ثبت‌شده</h4>
                 <div id="mRedlinesZone" style="padding: 6px; font-size: 11.5px; color: var(--ink-soft); line-height: 1.6;">-</div>
@@ -660,6 +665,11 @@
             <div style="margin-bottom: 15px;">
                 <h4 style="font-size: 12.5px; border-bottom: 2px solid var(--line); padding-bottom: 6px; color: var(--brand); font-weight: bold; margin-bottom: 8px;"><i class="fa-solid fa-user-shield"></i> نقاط قوت و ضعف کارشناس</h4>
                 <div id="mSkillProfileZone" style="padding: 6px; font-size: 11.5px; color: var(--ink-soft); line-height: 1.6;">-</div>
+            </div>
+
+            <div style="margin-bottom:15px;" id="mSituationalDetailsSection">
+                <h4 style="font-size:12.5px; border-bottom:2px solid var(--line); padding-bottom:6px; color:var(--gold); font-weight:bold;">جزئیات تماس‌های موقعیتی</h4>
+                <div id="mSituationalDetails" style="font-size:11.5px; line-height:1.9; padding:6px;"></div>
             </div>
 
             <div style="margin-bottom:15px;" id="mMonthlyElementsComparisonSection">
@@ -807,6 +817,7 @@
             <input type="file" id="manualRecoveryInput" accept=".json" style="display:none;" onchange="manualImportRecovery(event)">
             <button class="btn" id="btnManualLoad" style="display:none;" onclick="document.getElementById('manualRecoveryInput').click()" title="بازیابی فایل ریکاوری دیتا (حالت سازگاری)"><i class="fa-solid fa-upload"></i> بازیابی دیتا</button>
             <button class="btn purple" id="btnInitFeedback" style="display:none;" onclick="openConfidentialGate()"><i class="fa-solid fa-lock"></i> جلسه بازخورد محرمانه</button>
+            <button class="btn" id="btnChangeFiles" style="display:none;" onclick="showUploadPage()"><i class="fa-solid fa-file-arrow-up"></i> ویرایش فایل‌ها</button>
             <button class="btn gold" id="btnReupload" style="display: none;" onclick="resetAnalysisForNewFiles()"><i class="fa-solid fa-rotate"></i> ریست و شروع بررسی جدید</button>
             <button class="btn" id="themeToggleBtn" onclick="toggleTheme()" title="تغییر حالت نمایش"><i class="fa-solid fa-sun"></i> حالت روشن</button>
             <button class="btn" id="btnLogout" style="display: none;" onclick="doLogout()"><i class="fa-solid fa-right-from-bracket"></i> خروج</button>
@@ -849,6 +860,20 @@
             <input type="file" id="mlmFileInput" accept=".xlsx, .xls, .csv" style="display: none;">
             <div id="mlmStatusText" style="margin-top: 10px; font-weight: bold; color: var(--ink-soft);">انتخاب نشده</div>
         </div>
+        <div class="upload-box" id="supplementaryBox" style="grid-column:1/-1;">
+            <h2>۴. فایل‌های تکمیلی کارنامه</h2>
+            <p>خلاصه‌های score_calc، ارزیابی تیکت و شبکه اجتماعی را جداگانه انتخاب کنید. هر فایل جدید جایگزین فایل قبلی همان بخش می‌شود. نمره نهایی با وزن تماس ۴۵٪، موقعیتی ۲۵٪، تیکت ۱۵٪ و پیام‌رسان ۱۵٪ محاسبه می‌شود.</p>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;">
+                <label class="btn" id="teleSummaryLabel">خلاصه تله <input id="teleSummaryInput" type="file" accept=".xlsx,.xls,.csv" hidden></label>
+                <label class="btn" id="accountSummaryLabel">خلاصه اکانت <input id="accountSummaryInput" type="file" accept=".xlsx,.xls,.csv" hidden></label>
+                <label class="btn">تیکت <input id="ticketInput" type="file" accept=".xlsx,.xls,.csv" hidden></label>
+                <label class="btn">شبکه اجتماعی <input id="socialInput" type="file" accept=".xlsx,.xls,.csv" hidden></label>
+            </div>
+            <p id="supplementaryStatus" style="max-width:none; margin:10px auto;"></p>
+            <label>دوره مالی تیکت: <select id="ticketPeriodSelect" onchange="setSupplementaryPeriod('ticket',this.value)"></select></label>
+            <label>دوره مالی شبکه اجتماعی: <select id="socialPeriodSelect" onchange="setSupplementaryPeriod('social',this.value)"></select></label>
+            <p style="max-width:none;">دوره را حتماً مطابق فایل تماس انتخاب کنید. فقط ارزیابی‌های اجتماعی با وضعیت «معتبر» محاسبه می‌شوند. برای مشاهده کارنامه، فایل خام تماس تیم نیز لازم است.</p>
+        </div>
     </div>
     
     <div style="text-align: center; display: none;" id="processButtonContainer">
@@ -873,7 +898,7 @@
 
         <div class="kpi-container" id="kpiContainer">
             <div class="kpi-card" id="kpiCombinedCard">
-                <div><p style="color: var(--ink-soft);">میانگین کل ترکیبی (تله + اکانت + MLM)</p><h3 class="kpi-value" id="kpiCombinedVal">0%</h3></div>
+                <div><p style="color: var(--ink-soft);">میانگین تماس‌ها (تله + اکانت + MLM)</p><h3 class="kpi-value" id="kpiCombinedVal">0%</h3></div>
                 <i class="fa-solid fa-chart-line" style="color: var(--brand); font-size:20px;"></i>
             </div>
             <div class="kpi-card good" id="kpiTeleCard">
@@ -1068,7 +1093,7 @@
         <div id="leaderboardTab" class="tab-content">
             <div class="card">
                 <div class="card-header">
-                    <h2><i class="fa-solid fa-ranking-star" style="color: var(--brand);"></i> جدول رتبه‌بندی نهایی کل کارشناسان بر اساس میانگین واقعی هر سه فرم (تله‌سلز، اکانت و MLM)</h2>
+                    <h2><i class="fa-solid fa-ranking-star" style="color: var(--brand);"></i> رتبه‌بندی بر اساس نمره وزنی نهایی؛ پرونده‌های ناقص بدون رتبه</h2>
                 </div>
                 <div class="table-responsive">
                     <table>
@@ -1076,7 +1101,7 @@
                             <tr>
                                 <th>رتبه</th>
                                 <th>نام کارشناس</th>
-                                <th>میانگین ترکیبی نهایی</th>
+                                <th>نمره نهایی وزنی</th><th>میانگین تماس</th>
                                 <th>میانگین لید تله‌سلز</th>
                                 <th>میانگین لید اکانت</th>
                                 <th>میانگین MLM</th>
@@ -1166,7 +1191,30 @@
         "note": "یادداشت کامل"
     };
 
+    // New form columns are distinct from the legacy form and must not be silently ignored.
+    const newCallCriteria = {
+        call_opening_quality:'شروع تماس', proper_introduction:'معرفی مناسب', call_topic_mastery:'تسلط بر موضوع تماس',
+        active_engagement_and_listening:'تعامل و شنیدن فعال', needs_assessment:'نیازسنجی',
+        value_communication_and_tailored_offer:'انتقال ارزش و پیشنهاد متناسب', appropriate_tone_and_language:'لحن و ادبیات مناسب',
+        cta_and_follow_up:'اقدام بعدی و پیگیری', proper_call_closure:'پایان مناسب تماس',
+        correctly_record_action:'ثبت صحیح اکشن', complete_note_recording:'ثبت کامل یادداشت',
+        objection_and_concern_handling:'مدیریت اعتراض و نگرانی', campaign_announcement:'اعلام جشنواره',
+        mandatory_fields_recording:'ثبت موارد الزامی', commission_presentation:'ارائه کارمزد',
+        panel_introduction:'معرفی پنل', previous_commitment_follow_up:'پیگیری تعهد قبلی',
+        new_panel_opportunity_identification:'شناسایی فرصت پنل جدید', parallel_campaign_presentation:'ارائه جشنواره موازی'
+    };
+    [teleCriteriaMapping, accCriteriaMapping].forEach(mapping => {
+        Object.entries(newCallCriteria).forEach(([key, label]) => {
+            if (!Object.keys(mapping).some(existing => existing.toLowerCase() === key)) mapping[key] = label;
+        });
+    });
+
     // RUNTIME DATASETS
+    // null denotes a recovery file created before source details were retained.
+    let situationalSource = { tele: null, account: null, mlm: null };
+    let supplementaryData = { teleSummary: [], accountSummary: [], ticket: [], social: [], ticketPeriods: {}, socialPeriods: [] };
+    let supplementarySelection = { ticket: '', social: '' };
+    let reportEdits = {};
     let teleRawData = [];
     let accRawData = [];
     let mlmRawData = [];
@@ -1299,12 +1347,14 @@
             return;
         }
         try {
+            if (!dirHandle && (teleRawData.length || accRawData.length || mlmRawData.length) && !confirm('با اتصال پوشه دارای فایل بازیابی، داده‌های آن جایگزین داده‌های فعلی می‌شوند. ابتدا در صورت نیاز از «ذخیره دیتا» نسخه پشتیبان بگیرید. ادامه می‌دهید؟')) return;
             dirHandle = await window.showDirectoryPicker({ id: 'qc_data_dir', mode: 'readwrite', startIn: 'desktop' });
             if (!(await verifyPermission(dirHandle, true))) { dirHandle = null; return; }
             await idbSet(IDB_KEY, dirHandle);
             setStorageBadge('پوشه دیتا: متصل', true);
             document.getElementById('btnConnectFolder').innerHTML = '<i class="fa-solid fa-folder-open"></i> پوشه دیتا متصل است';
             await loadRecovery();           // read existing data back from the folder
+            if (!dirHandle) { document.getElementById('btnConnectFolder').textContent = 'اتصال پوشه دیتا'; return; }
             await ensureExpertVoiceFolders(); // create and scan voices/<expert-name> folders
             if (sessionRole) showUploadPage();
             await saveRecovery();           // ensure recovery.json exists
@@ -1463,24 +1513,39 @@
             monthlyNotices: monthlyNotices,
             teleRawData: teleRawData,
             accRawData: accRawData,
-            mlmRawData: mlmRawData
+            mlmRawData: mlmRawData,
+            previousMonthlyScores, previousMonthlyProfiles, previousMonthLabel, supplementaryData, supplementarySelection, reportEdits, situationalSource
         };
     }
 
-    async function saveRecovery() {
+    let recoverySaveQueue = Promise.resolve();
+    function saveRecovery() {
+        const target = dirHandle;
         const payload = JSON.stringify(buildRecoveryObject(), null, 2);
-        if (dirHandle) {
+        if (!target) { setStorageBadge('ذخیره خودکار غیرفعال؛ پوشه را وصل کنید یا ذخیره دیتا را بزنید', false); return Promise.resolve(); }
+        const save = async () => {
             try {
-                const fh = await dirHandle.getFileHandle(RECOVERY_FILE, { create: true });
+                const fh = await target.getFileHandle(RECOVERY_FILE, { create: true });
                 const w = await fh.createWritable();
                 await w.write(payload);
                 await w.close();
-            } catch (e) { console.warn('saveRecovery failed', e); }
-        }
+            } catch (e) { console.warn('saveRecovery failed', e); setStorageBadge('خطا در ذخیره؛ دسترسی پوشه را بررسی کنید', false); alert('ذخیره در پوشه دیتا ناموفق بود. دسترسی پوشه و فضای ذخیره‌سازی را بررسی کنید.'); }
+        };
+        recoverySaveQueue = recoverySaveQueue.then(save, save);
+        return recoverySaveQueue;
     }
 
     function applyRecoveryObject(obj) {
         if (!obj) return;
+        situationalSource = Object.assign({ tele: null, account: null, mlm: null }, obj.situationalSource || {});
+        supplementaryData = Object.assign({ teleSummary: [], accountSummary: [], ticket: [], social: [], ticketPeriods: {}, socialPeriods: [] }, obj.supplementaryData || {});
+        supplementarySelection = Object.assign({ ticket: '', social: '' }, obj.supplementarySelection || {});
+        reportEdits = obj.reportEdits || {};
+        refreshSupplementaryControls();
+        previousMonthlyScores = obj.previousMonthlyScores || {};
+        previousMonthlyProfiles = obj.previousMonthlyProfiles || {};
+        previousMonthLabel = obj.previousMonthLabel || '';
+        if (previousMonthLabel) document.getElementById('previousScoresStatus').textContent = 'دیتای «' + previousMonthLabel + '» بازیابی شد';
         storedActions = obj.storedActions || {};
         voiceMeta = obj.voiceMeta || {};
         monthlyNotices = obj.monthlyNotices || {};
@@ -1502,7 +1567,7 @@
                 checkUploadCompletion();
             }
         } catch (e) {
-            // recovery.json not present yet -> first run with this folder. That's fine.
+            if (e.name !== 'NotFoundError') { alert('خواندن فایل بازیابی ناموفق بود؛ برای جلوگیری از بازنویسی، اتصال پوشه لغو شد.'); dirHandle = null; setStorageBadge('خطا در خواندن فایل بازیابی', false); }
         }
     }
 
@@ -1519,9 +1584,12 @@
         const f = ev.target.files[0];
         if (!f) return;
         const reader = new FileReader();
-        reader.onload = () => {
+        reader.onload = async () => {
             try {
-                applyRecoveryObject(JSON.parse(reader.result));
+                const backup = JSON.parse(reader.result);
+                if (!backup || typeof backup !== 'object' || Array.isArray(backup) || !('teleRawData' in backup || 'accRawData' in backup || 'storedActions' in backup)) throw new Error('Invalid backup');
+                applyRecoveryObject(backup);
+                await saveRecovery();
                 if (sessionRole) showUploadPage();
                 alert('دیتا با موفقیت بازیابی شد. برای مشاهده، «دریافت و نمایش داده‌ها» را بزنید.');
             } catch (e) { alert('فایل بازیابی نامعتبر است.'); }
@@ -1689,68 +1757,346 @@
         }).join('');
     }
 
-    // TELE FILE LOADER
-    document.getElementById('teleFileInput').addEventListener('change', function(e) {
-        let file = e.target.files[0];
-        if(!file) return;
-        let reader = new FileReader();
-        reader.onload = function(e) {
-            let data = new Uint8Array(reader.result);
-            let workbook = XLSX.read(data, {type: 'array'});
-            let rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
-            teleRawData = parseRows(rows, 'tele');
-            document.getElementById('teleStatusText').innerHTML = `<span style="color:var(--good);"><i class="fa-solid fa-check-double"></i> ${teleRawData.length} رکورد بارگذاری شد</span>`;
-            checkUploadCompletion();
-            ensureExpertVoiceFolders();
-        };
-        reader.readAsArrayBuffer(file);
-    });
+    // Each upload box accepts individual call evaluations, not aggregate or ticket/social reports.
+    let lastEvaluationSkipped = 0;
+    let lastEvaluationSource = null;
+    function evaluationRowsFromWorkbook(workbook, type) {
+        lastEvaluationSkipped = 0;
+        lastEvaluationSource = null;
+        const expectedName = type === 'account' ? 'account_expert_name' : 'tele_expert_name';
+        for (const sheetName of workbook.SheetNames) {
+            const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName]);
+            if (!rows.length) continue;
+            const keys = Object.keys(rows[0]).map(k => k.trim().toLowerCase());
+            // Older account exports used tele_expert_name as well.
+            if ((keys.includes(expectedName) || (type === 'account' && keys.includes('tele_expert_name'))) && keys.includes('score')) {
+                const parsed = parseRows(rows, type);
+                if (parsed.length) {
+                    const formattedRows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { raw: false });
+                    lastEvaluationSource = parseSituationalSource(rows, formattedRows, type);
+                    lastEvaluationSkipped = rows.filter(row => {
+                        const key = Object.keys(row).find(k => k.trim().toLowerCase() === expectedName) || Object.keys(row).find(k => k.trim().toLowerCase() === 'tele_expert_name');
+                        return key && String(row[key] || '').trim();
+                    }).length - parsed.length;
+                    return parsed;
+                }
+            }
+        }
+        throw new Error('ستون نام کارشناس و score در فایل ارزیابی پیدا نشد یا رکورد معتبری وجود ندارد. فایل خام فرم همان تیم را انتخاب کنید؛ فایل‌های score_calc، تیکت و شبکه اجتماعی فرمت متفاوتی دارند.');
+    }
 
-    // ACCOUNT FILE LOADER
-    document.getElementById('accFileInput').addEventListener('change', function(e) {
-        let file = e.target.files[0];
-        if(!file) return;
-        let reader = new FileReader();
-        reader.onload = function(e) {
-            let data = new Uint8Array(reader.result);
-            let workbook = XLSX.read(data, {type: 'array'});
-            let rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
-            accRawData = parseRows(rows, 'account');
-            document.getElementById('accStatusText').innerHTML = `<span style="color:var(--purple);"><i class="fa-solid fa-check-double"></i> ${accRawData.length} رکورد بارگذاری شد</span>`;
-            checkUploadCompletion();
-            ensureExpertVoiceFolders();
-        };
-        reader.readAsArrayBuffer(file);
-    });
+    function setupEvaluationUpload(id, type) {
+        document.getElementById(id).addEventListener('change', async function(e) {
+            const file = e.target.files[0];
+            e.target.value = ''; // allow retrying the same file
+            if (!file) return;
+            try {
+                const workbook = XLSX.read(await file.arrayBuffer(), {type: 'array'});
+                const parsed = evaluationRowsFromWorkbook(workbook, type);
+                situationalSource[type] = lastEvaluationSource;
+                if (type === 'tele') teleRawData = parsed;
+                else if (type === 'account') accRawData = parsed;
+                else mlmRawData = parsed;
+                checkUploadCompletion();
+                if (lastEvaluationSkipped) alert(lastEvaluationSkipped + ' ردیف به دلیل نمره نامعتبر یا خالی وارد محاسبات نشد. فایل منبع را بررسی کنید.');
+                await saveRecovery();
+                await ensureExpertVoiceFolders();
+            } catch (error) {
+                console.warn('Evaluation upload failed', error);
+                alert('فایل «' + file.name + '» بارگذاری نشد. ' + (error.message || 'فایل را بررسی و دوباره تلاش کنید.'));
+            }
+        });
+    }
+    setupEvaluationUpload('teleFileInput', 'tele');
+    setupEvaluationUpload('accFileInput', 'account');
+    setupEvaluationUpload('mlmFileInput', 'mlm');
 
-    // MLM FILE LOADER
-    document.getElementById('mlmFileInput').addEventListener('change', function(e) {
-        let file = e.target.files[0];
-        if(!file) return;
-        let reader = new FileReader();
-        reader.onload = function(e) {
-            let data = new Uint8Array(reader.result);
-            let workbook = XLSX.read(data, {type: 'array'});
-            let rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
-            mlmRawData = parseRows(rows, 'mlm');
-            document.getElementById('mlmStatusText').innerHTML = `<span style="color:var(--gold);"><i class="fa-solid fa-check-double"></i> ${mlmRawData.length} رکورد بارگذاری شد</span>`;
-            checkUploadCompletion();
-            ensureExpertVoiceFolders();
+    // Supplementary sources are deliberately kept separate from call averages.
+    function normalizeExpertName(value) {
+        return String(value || '').normalize('NFKC').replace(/ي/g, 'ی').replace(/ك/g, 'ک')
+            .replace(/[\u200c\u200d\s]+/g, ' ').trim();
+    }
+    function finiteScore(value) {
+        if (value === undefined || value === null || String(value).trim() === '') return null;
+        const n = Number(String(value).replace(/["']/g, '').trim());
+        return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
+    }
+    function parseSupplementaryWorkbook(workbook, kind) {
+        if (kind === 'teleSummary' || kind === 'accountSummary') {
+            const team = kind === 'teleSummary' ? 'tele' : 'account';
+            const nameColumn = team + '_expert_name';
+            for (const sheet of workbook.SheetNames) {
+                const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheet]);
+                if (!rows.length || !(nameColumn in rows[0]) || !('avg_score' in rows[0])) continue;
+                const situationalKeys = [...new Set(rows.flatMap(row => Object.keys(row).filter(key => /^n_[a-z0-9_]+$/i.test(key)).map(key => key.slice(2).toLowerCase())))];
+                const result = rows.map(row => ({ situationalKeys,
+                    situationalCounts: Object.fromEntries(situationalKeys.map(key => [key, Number(row['n_' + key]) || 0])), name: String(row[nameColumn] || '').trim(), team,
+                    score: finiteScore(row.avg_score), situationalScore: finiteScore(row.calc_situational_score), count: Number(row.forms_count) || 0,
+                    metrics: Object.fromEntries(Object.keys(newCallCriteria).filter(k => finiteScore(row['avg_' + k]) !== null)
+                        .map(k => [k, Number(row['avg_' + k]) * 100]))
+                })).filter(row => row.name && row.score !== null);
+                if (result.length) return { rows: result };
+            }
+            throw new Error('ستون‌های نام کارشناس و avg_score در فایل خلاصه این تیم پیدا نشد.');
+        }
+        const sheet = workbook.Sheets['Evaluations'];
+        if (!sheet) throw new Error('شیت Evaluations در فایل پیدا نشد.');
+        const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+        const headerIndex = matrix.findIndex(row => row.includes('نام کارشناس') && row.includes('نمره نهایی') && row.includes('تیم کارشناس'));
+        if (headerIndex < 0) throw new Error('ستون‌های ارزیابی در شیت Evaluations پیدا نشد.');
+        const headers = matrix[headerIndex];
+        const col = name => headers.indexOf(name);
+        const teamIndex = col('تیم کارشناس'), scoreIndex = col('نمره نهایی'), nameIndex = col('نام کارشناس');
+        const dateIndex = col(kind === 'ticket' ? 'تاریخ بررسی' : 'تاریخ ارزیابی');
+        const monthIndex = col('ماه مالی'), statusIndex = col('وضعیت ارزیابی');
+        if (kind === 'ticket' && dateIndex < 0 || kind === 'social' && (monthIndex < 0 || statusIndex < 0)) throw new Error('ستون دوره یا وضعیت ارزیابی پیدا نشد.');
+        const rows = matrix.slice(headerIndex + 1).map(row => ({
+            name: String(row[nameIndex] || '').trim(), team: String(row[teamIndex] || '').trim().toLowerCase(),
+            score: finiteScore(row[scoreIndex]), date: Number(row[dateIndex]) || 0,
+            month: monthIndex < 0 ? '' : String(row[monthIndex] || '').trim(),
+            status: statusIndex < 0 ? '' : String(row[statusIndex] || '').trim()
+        })).filter(r => r.name && ['tele', 'account', 'mlm'].includes(r.team) && r.score !== null);
+        if (!rows.length) throw new Error('هیچ ارزیابی دارای نام، تیم و نمره معتبر پیدا نشد.');
+        if (kind === 'social') return { rows, periods: [...new Set(rows.map(r => r.month).filter(Boolean))].sort() };
+        // The ticket workbook publishes fiscal dates as columns in its DATA sheet.
+        const periods = {};
+        if (workbook.Sheets.DATA) {
+            const data = XLSX.utils.sheet_to_json(workbook.Sheets.DATA, { header: 1, defval: '' });
+            (data[0] || []).forEach((label, i) => {
+                if (!String(label).startsWith('ماه مالی')) return;
+                const dates = data.slice(1).map(row => Number(row[i])).filter(n => Number.isInteger(n) && n >= 13000101 && n <= 15001231);
+                if (dates.length) periods[String(label)] = { start: Math.min(...dates), end: Math.max(...dates), dates: [...new Set(dates)] };
+            });
+        }
+        return { rows, periods };
+    }
+    function refreshSupplementaryControls() {
+        const status = document.getElementById('supplementaryStatus');
+        if (!status) return;
+        status.textContent = `خلاصه تله: ${supplementaryData.teleSummary.length}، خلاصه اکانت: ${supplementaryData.accountSummary.length}، تیکت: ${supplementaryData.ticket.length}، شبکه اجتماعی: ${supplementaryData.social.length} رکورد`;
+        if ([...supplementaryData.teleSummary, ...supplementaryData.accountSummary].some(r => !Object.prototype.hasOwnProperty.call(r, 'situationalScore'))) {
+            status.textContent += ' — برای دریافت نمره موقعیتی، فایل‌های خلاصه قدیمی را دوباره بارگذاری کنید.';
+        }
+        for (const kind of ['ticket', 'social']) {
+            const select = document.getElementById(kind + 'PeriodSelect');
+            const periods = kind === 'ticket' ? Object.keys(supplementaryData.ticketPeriods) : supplementaryData.socialPeriods;
+            select.replaceChildren(new Option('انتخاب دوره', ''));
+            periods.forEach(p => select.add(new Option(p, p)));
+            select.value = periods.includes(supplementarySelection[kind]) ? supplementarySelection[kind] : '';
+            supplementarySelection[kind] = select.value;
+        }
+    }
+    function setSupplementaryPeriod(kind, value) { supplementarySelection[kind] = value; saveRecovery(); }
+    function setupSupplementaryUpload(id, kind) {
+        document.getElementById(id).addEventListener('change', async event => {
+            const file = event.target.files[0]; event.target.value = '';
+            if (!file) return;
+            try {
+                const workbook = XLSX.read(await file.arrayBuffer(), {type:'array'});
+                const result = parseSupplementaryWorkbook(workbook, kind);
+                supplementaryData[kind] = result.rows;
+                if (kind === 'ticket') supplementaryData.ticketPeriods = result.periods;
+                if (kind === 'social') supplementaryData.socialPeriods = result.periods;
+                if (kind === 'ticket' || kind === 'social') supplementarySelection[kind] = '';
+                refreshSupplementaryControls();
+                await saveRecovery();
+                if (kind === 'ticket' && !Object.keys(result.periods).length) alert('فایل تیکت خوانده شد اما دوره مالی در شیت DATA پیدا نشد؛ تا تعیین دوره نمره تیکت محاسبه نمی‌شود.');
+            } catch (error) { console.warn(error); alert('فایل «' + file.name + '» بارگذاری نشد: ' + (error.message || 'فرمت نامعتبر')); }
+        });
+    }
+    setupSupplementaryUpload('teleSummaryInput','teleSummary');
+    setupSupplementaryUpload('accountSummaryInput','accountSummary');
+    setupSupplementaryUpload('ticketInput','ticket');
+    setupSupplementaryUpload('socialInput','social');
+
+    function supplementaryLinesForExpert(expert, role) {
+        const name = normalizeExpertName(expert), lines = [];
+        const permitted = team => !role || role === team;
+        for (const [kind, team, label] of [['teleSummary','tele','خلاصه تله'],['accountSummary','account','خلاصه اکانت']]) {
+            if (!permitted(team)) continue;
+            const matches = supplementaryData[kind].filter(r => normalizeExpertName(r.name) === name);
+            matches.forEach(r => {
+                lines.push(`${label}: میانگین ${r.score.toFixed(1)}٪، تعداد فرم ${r.count} (از فایل score_calc)`);
+                const metrics = Object.entries(r.metrics || {}).filter(([,v]) => Number.isFinite(v) && v >= 0 && v <= 100)
+                    .map(([k,v]) => `${newCallCriteria[k] || k}: ${v.toFixed(1)}٪`);
+                if (metrics.length) lines.push('المان‌های خلاصه: ' + metrics.join('، '));
+            });
+        }
+        for (const [kind, label] of [['ticket','تیکت'], ['social','شبکه اجتماعی']]) {
+            if (!supplementaryData[kind].length) continue;
+            const period = supplementarySelection[kind];
+            if (!period) { lines.push(`${label}: دوره مالی انتخاب نشده است.`); continue; }
+            const bounds = supplementaryData.ticketPeriods[period];
+            const matches = supplementaryData[kind].filter(r => normalizeExpertName(r.name) === name && permitted(r.team) &&
+                (kind === 'ticket' ? bounds && (Array.isArray(bounds.dates) ? bounds.dates.includes(r.date) : r.date >= bounds.start && r.date <= bounds.end) : r.month === period && r.status === 'معتبر'));
+            if (!matches.length) { lines.push(`${label} (${period}): ارزیابی معتبری برای این کارشناس یافت نشد.`); continue; }
+            const avg = matches.reduce((sum,r) => sum + r.score, 0) / matches.length;
+            lines.push(`${label} (${period}): میانگین ${avg.toFixed(1)}٪ از ${matches.length} ارزیابی`);
+        }
+        if (!lines.length) lines.push('داده تکمیلی مطابق این کارشناس یافت نشد.');
+        lines.push('نمره موقعیتی از ستون calc_situational_score فایل خلاصه خوانده می‌شود.');
+        return lines;
+    }
+    // No reweighting or implicit zero for missing inputs. For an expert with several
+    // call teams, use the corresponding team role to disambiguate the sources.
+    const FINAL_WEIGHTS = { call: 0.45, situational: 0.25, ticket: 0.15, social: 0.15 };
+    function calculateWeightedScore(stats, roleTeam = null) {
+        const teams = ['tele', 'account', 'mlm'].filter(team => stats[{tele:'teleCount', account:'accCount', mlm:'mlmCount'}[team]] > 0);
+        const team = roleTeam || (teams.length === 1 ? teams[0] : null);
+        const components = { call: null, situational: null, ticket: null, social: null };
+        if (!team || !teams.includes(team)) return { total: null, team: null, components, reason: 'تیم کارشناس مشخص نیست؛ با دسترسی تیم مربوط وارد شوید.' };
+        const name = normalizeExpertName(stats.name);
+        const call = stats[{tele:'teleAvg', account:'accAvg', mlm:'mlmAvg'}[team]];
+        components.call = Number.isFinite(call) ? call : null;
+        const summaryKey = {tele:'teleSummary', account:'accountSummary'}[team];
+        const summaries = summaryKey ? supplementaryData[summaryKey].filter(r => normalizeExpertName(r.name) === name) : [];
+        if (summaries.length === 1) components.situational = finiteScore(summaries[0].situationalScore);
+        for (const kind of ['ticket', 'social']) {
+            const period = supplementarySelection[kind];
+            if (!period) continue;
+            const bounds = supplementaryData.ticketPeriods[period];
+            const matches = supplementaryData[kind].filter(r => normalizeExpertName(r.name) === name && r.team === team &&
+                (kind === 'ticket' ? bounds && (Array.isArray(bounds.dates) ? bounds.dates.includes(r.date) : r.date >= bounds.start && r.date <= bounds.end) : r.month === period && r.status === 'معتبر'));
+            if (matches.length) components[kind] = matches.reduce((sum, r) => sum + r.score, 0) / matches.length;
+        }
+        const missing = Object.keys(components).filter(key => components[key] === null);
+        if (missing.length) return { total: null, team, components, missing, reason: summaries.length > 1 ? 'نام تکراری در فایل خلاصه؛ تطبیق نامشخص است.' : '' };
+        const total = Object.entries(FINAL_WEIGHTS).reduce((sum, [key, weight]) => sum + components[key] * weight, 0);
+        return { total, team, components, missing: [] };
+    }
+    function weightedScoreDetails(result) {
+        const labels = { call:'تماس ۴۵٪', situational:'موقعیتی ۲۵٪', ticket:'تیکت ۱۵٪', social:'پیام‌رسان ۱۵٪' };
+        return Object.entries(labels).map(([key, label]) => `${label}: ${result.components[key] === null ? 'فاقد داده' : result.components[key].toFixed(1) + '٪'}`).join(' | ') +
+            (result.total === null ? ' — نمره نهایی تا تکمیل همه اجزا محاسبه نمی‌شود. ' + (result.reason || '') : ' — نمره نهایی: ' + result.total.toFixed(1) + '٪');
+    }
+    function renderSupplementaryReport(expert) {
+        const zone = document.getElementById('mSupplementaryZone');
+        zone.replaceChildren();
+        const stats = globalRankedList.find(item => item.name === expert);
+        const lines = stats ? [weightedScoreDetails(calculateWeightedScore(stats, getSessionTeam()))] : [];
+        lines.push(...supplementaryLinesForExpert(expert, getSessionTeam()));
+        lines.forEach(line => {
+            const div = document.createElement('div'); div.textContent = line; zone.appendChild(div);
+        });
+    }
+    function reportEditKey(expert) { return (sessionRole || 'admin') + ':' + expert; }
+    function saveReportEdits() {
+        const expert = document.getElementById('mExpertName').textContent.trim();
+        if (!expert || expert === '-') return;
+        const notes = document.getElementById('mCustomNotesInput').value.trim();
+        document.getElementById('mCustomNotesZone').textContent = notes;
+        document.getElementById('mCustomNotesZoneWrap').style.display = notes ? 'block' : 'none';
+        reportEdits[reportEditKey(expert)] = {
+            period: document.getElementById('mReportPeriodInput').value,
+            previousScore: document.getElementById('mPreviousScoreInput').value,
+            notes: document.getElementById('mCustomNotesInput').value
         };
-        reader.readAsArrayBuffer(file);
-    });
+        saveRecovery();
+    }
+
+    // score_calc's n_* columns identify which criteria participate in situational
+    // scoring. These are the known schemas for old recovery files lacking n_* keys.
+    const legacySituationalKeys = {
+        tele: ['objection_and_concern_handling','commission_presentation','panel_introduction','mandatory_fields_recording','previous_commitment_follow_up','new_panel_opportunity_identification','parallel_campaign_presentation'],
+        account: ['objection_and_concern_handling','campaign_announcement','mandatory_fields_recording','cta_and_follow_up'],
+        mlm: []
+    };
+    function parseSituationalSource(rows, formattedRows, type) {
+        const get = (row, names) => {
+            const key = Object.keys(row || {}).find(k => names.includes(k.trim().toLowerCase()));
+            return key === undefined ? undefined : row[key];
+        };
+        return rows.map((row, index) => {
+            const name = get(row, type === 'account' ? ['account_expert_name', 'tele_expert_name'] : ['tele_expert_name']);
+            if (!String(name || '').trim()) return null;
+            const elements = {};
+            Object.keys(row).forEach(key => {
+                const value = String(row[key] ?? '').replace(/["']/g, '').trim();
+                if (value === '0' || value === '1') elements[key.trim().toLowerCase()] = Number(value);
+            });
+            const formattedPhone = get(formattedRows[index], ['lead_phone', 'lead phone']);
+            const rawPhone = get(row, ['lead_phone', 'lead phone']);
+            return {
+                expertName: String(name).trim(), formType: type,
+                leadName: String(get(row, ['lead_name','lead name']) || 'نامشخص'),
+                leadPhone: String(formattedPhone ?? rawPhone ?? 'نامشخص'),
+                dateRaw: get(row, ['action_date', 'action date', 'form_created_date', 'form created date']) ?? 'نامشخص',
+                callScore: finiteScore(get(row, ['score'])), elements
+            };
+        }).filter(Boolean);
+    }
+    function situationalDetailsForExpert(expert, roleTeam) {
+        const names = normalizeExpertName(expert);
+        const teams = roleTeam ? [roleTeam] : ['tele', 'account', 'mlm'];
+        const entries = [], notices = [];
+        for (const team of teams) {
+            const summaries = team === 'tele' ? supplementaryData.teleSummary : team === 'account' ? supplementaryData.accountSummary : [];
+            const matching = summaries.filter(row => normalizeExpertName(row.name) === names);
+            const keys = matching.length === 1 && Array.isArray(matching[0].situationalKeys)
+                ? matching[0].situationalKeys : legacySituationalKeys[team];
+            const saved = situationalSource[team];
+            const rawRecords = rawDataForTeam(team);
+            const source = Array.isArray(saved) ? saved : rawRecords;
+            const relevant = source.filter(row => normalizeExpertName(row.expertName) === names);
+            if (!relevant.length) continue;
+            const label = {tele:'تله‌سلز', account:'اکانت', mlm:'MLM'}[team];
+            if (!Array.isArray(saved)) notices.push(`برای نمایش جزئیات کامل ${label} فایل خام این تیم را دوباره بارگذاری کنید؛ اطلاعات قدیمی فقط تماس‌های دارای نمره را نگه داشته است.`);
+            if (matching.length !== 1 || !Array.isArray(matching[0].situationalKeys)) notices.push(`ستون‌های موقعیتی ${label} بر اساس قالب شناخته‌شده نمایش داده می‌شوند؛ برای استفاده از ستون‌های دقیق فایل خلاصه، فایل score_calc را دوباره بارگذاری کنید.`);
+            const foundKeys = new Set();
+            relevant.forEach(row => {
+                const byKey = Object.fromEntries(Object.entries(row.elements || {}).map(([key, value]) => [key.toLowerCase(), value]));
+                const values = keys.filter(key => byKey[key] === 0 || byKey[key] === 1).map(key => ({ key, label: newCallCriteria[key] || key, value: byKey[key] }));
+                values.forEach(item => foundKeys.add(item.key));
+                if (values.length) entries.push({ team: label, leadName: row.leadName, leadPhone: row.leadPhone, dateRaw: row.dateRaw, callScore: row.callScore, values });
+            });
+            if (matching.length === 1 && matching[0].situationalCounts) {
+                const missing = keys.filter(key => matching[0].situationalCounts[key] > 0 && !foundKeys.has(key));
+                if (missing.length) notices.push(`در خلاصه ${label} برای این المان‌ها امتیاز ثبت شده اما ردیف شماره‌دار در فایل خام پیدا نشد: ${missing.map(key => (newCallCriteria[key] || key) + ' (' + key + '؛ ' + matching[0].situationalCounts[key] + ' مورد در خلاصه)').join('، ')}. فایل خام و خلاصه را از دوره و فرم یکسان بارگذاری کنید.`);
+            }
+        }
+        return { entries, notices };
+    }
+    function renderSituationalDetails(expert) {
+        const zone = document.getElementById('mSituationalDetails');
+        zone.replaceChildren();
+        const result = situationalDetailsForExpert(expert, getSessionTeam());
+        const intro = document.createElement('div');
+        intro.textContent = 'فقط ستون‌های موقعیتی دارای مقدار ۰ یا ۱ در فایل خام نمایش داده می‌شوند؛ خانه خالی به معنی صفر نیست. ۱ = رعایت شده، ۰ = رعایت نشده.';
+        zone.appendChild(intro);
+        result.notices.forEach(note => { const p = document.createElement('div'); p.style.color = 'var(--warn)'; p.textContent = note; zone.appendChild(p); });
+        if (!result.entries.length) {
+            const empty = document.createElement('div');
+            empty.textContent = 'در فایل خام بارگذاری‌شده، ردیف دارای مقدار موقعیتی برای این کارشناس یافت نشد. فایل خلاصه به‌تنهایی شماره تماس‌ها را ندارد.';
+            zone.appendChild(empty); return;
+        }
+        result.entries.forEach((entry, index) => {
+            const card = document.createElement('div');
+            card.style.cssText = 'border:1px solid var(--line); border-radius:6px; padding:7px; margin-top:7px; overflow-wrap:anywhere;';
+            const heading = document.createElement('div');
+            const phone = isPresentationModeActive ? '***' : (entry.leadPhone || 'نامشخص');
+            heading.textContent = `${index + 1}. ${entry.team} | لید: ${entry.leadName || 'نامشخص'} | شماره: ${phone} | تاریخ تماس: ${formatDateDisplay(entry.dateRaw)}`;
+            card.appendChild(heading);
+            const details = document.createElement('div');
+            details.textContent = entry.values.map(v => `${v.label} (${v.key}): ${v.value}`).join(' ؛ ');
+            card.appendChild(details);
+            if (entry.callScore === null) {
+                const note = document.createElement('small'); note.textContent = 'نمره کلی تماس خالی یا نامعتبر است و در میانگین تماس محاسبه نشده است.'; card.appendChild(note);
+            }
+            zone.appendChild(card);
+        });
+    }
 
     function parseRows(rows, type) {
         let list = [];
         let mappingRef = type === 'tele' ? teleCriteriaMapping : (type === 'mlm' ? mlmCriteriaMapping : accCriteriaMapping);
         
         rows.forEach(r => {
-            let nameKey = Object.keys(r).find(k => k.trim().toLowerCase() === 'tele_expert_name');
+            let nameKey = Object.keys(r).find(k => k.trim().toLowerCase() === (type === 'account' ? 'account_expert_name' : 'tele_expert_name')) || Object.keys(r).find(k => k.trim().toLowerCase() === 'tele_expert_name');
             let expertName = nameKey ? String(r[nameKey]).trim() : '';
             if(!expertName) return;
 
             let scoreKey = Object.keys(r).find(k => k.trim().toLowerCase() === 'score');
-            let redlineKey = Object.keys(r).find(k => k.trim().toLowerCase() === 'red_line' || k.trim().toLowerCase() === 'red line');
+            let redlineKey = Object.keys(r).find(k => k.trim().toLowerCase() === 'redline' || k.trim().toLowerCase() === 'red_line' || k.trim().toLowerCase() === 'red line');
             
             // Extract Red Line Reason Column Case-Insensitively
             let redlineReasonKey = Object.keys(r).find(k => {
@@ -1758,7 +2104,8 @@
                 return cleanK === 'red_line_reason' || cleanK === 'red line reason' || cleanK === 'علت ردلاین' || cleanK === 'علت خط قرمز';
             });
 
-            let score = cleanAndParseValue(r[scoreKey], true);
+            let score = finiteScore(r[scoreKey]);
+            if (score === null) return;
             let redline = cleanAndParseValue(r[redlineKey], true);
             let redlineReason = redlineReasonKey ? String(r[redlineReasonKey]).replace(/[\"\']/g, '').trim() : '';
             
@@ -1780,13 +2127,14 @@
 
             let listeningTimeKey = Object.keys(r).find(k => {
                 let cleanK = k.trim().toLowerCase();
-                return cleanK === 'listening time (second)' || cleanK === 'listening_time_(second)' || cleanK === 'listening_time_second' || cleanK === 'listening_time';
+                return cleanK === 'listening time (second)' || cleanK === 'listening_time_(second)' || cleanK === 'listening_time_second' || cleanK === 'listening_time' || cleanK === 'listening_duration';
             });
             let listeningTime = listeningTimeKey ? String(r[listeningTimeKey]).replace(/[\"\']/g, '').trim() : '-';
 
             let elements = {};
             Object.keys(mappingRef).forEach(elKey => {
-                let cellRaw = r[elKey];
+                const elementKey = Object.keys(r).find(k => k.trim().toLowerCase() === elKey.toLowerCase());
+                let cellRaw = elementKey === undefined ? undefined : r[elementKey];
                 if(cellRaw === undefined) {
                     elements[elKey] = '-';
                 } else {
@@ -1860,6 +2208,7 @@
         document.getElementById('dashboardWorkspace').style.display = 'none';
         document.getElementById('processButtonContainer').style.display = hasDataForCurrentRole() ? 'block' : 'none';
         document.getElementById('btnReupload').style.display = 'none';
+        document.getElementById('btnChangeFiles').style.display = 'none';
         document.getElementById('btnInitFeedback').style.display = 'none';
         applyRoleVisibility();
         updateUploadStatuses();
@@ -1888,7 +2237,7 @@
     }
 
     async function resetAnalysisForNewFiles() {
-        if (!confirm('با ریست، فایل‌های بارگذاری‌شده و همهٔ محاسبات این بررسی پاک می‌شوند. فایل‌های صوتی و یادداشت‌های پایدار حذف نمی‌شوند. ادامه می‌دهید؟')) return;
+        if (!confirm('با ریست، فایل‌ها، محاسبات، داده مقایسه ماه قبل و ویرایش‌های کارنامه این بررسی پاک می‌شوند. فایل‌های صوتی، اقدامات و برنامه جلسات حذف نمی‌شوند. ادامه می‌دهید؟')) return;
 
         teleRawData = [];
         accRawData = [];
@@ -1901,6 +2250,11 @@
         isPresentationModeActive = false;
         presentationTargetExpert = '';
         previousMonthlyScores = {};
+        supplementaryData = { teleSummary: [], accountSummary: [], ticket: [], social: [], ticketPeriods: {}, socialPeriods: [] };
+        supplementarySelection = { ticket: '', social: '' };
+        situationalSource = { tele: null, account: null, mlm: null };
+        reportEdits = {};
+        refreshSupplementaryControls();
         previousMonthlyProfiles = {};
         previousMonthLabel = '';
 
@@ -2035,7 +2389,12 @@
 
         applyRoleFilter();
         applyRoleVisibility();
-        globalRankedList.sort((a,b) => b.combinedAvg - a.combinedAvg);
+        globalRankedList.forEach(item => { item.weighted = calculateWeightedScore(item, getSessionTeam()); });
+        globalRankedList.sort((a,b) => {
+            if (a.weighted.total === null) return b.weighted.total === null ? b.combinedAvg - a.combinedAvg : 1;
+            if (b.weighted.total === null) return -1;
+            return b.weighted.total - a.weighted.total;
+        });
 
         // Reset Filter inputs and Populate options through search pipeline
         document.getElementById('expertSearchInput').value = '';
@@ -2047,6 +2406,7 @@
         document.getElementById('uploadValidationMessage').style.display = 'none';
         document.getElementById('dashboardWorkspace').style.display = 'flex';
         document.getElementById('btnReupload').style.display = 'inline-flex';
+        document.getElementById('btnChangeFiles').style.display = 'inline-flex';
         document.getElementById('btnInitFeedback').style.display = 'inline-flex';
         applyRoleVisibility();
 
@@ -2509,9 +2869,10 @@
             }
 
             tr.innerHTML = `
-                <td><b>${idx + 1}</b></td>
+                <td><b>${e.weighted.total === null ? '—' : idx + 1}</b></td>
                 <td><strong>${e.name}</strong></td>
-                <td><span class="badge good" style="background:rgba(56,189,248,0.1); color:var(--brand);">${e.combinedAvg.toFixed(1)}%</span></td>
+                <td><span class="badge good" style="background:rgba(56,189,248,0.1); color:var(--brand);">${e.weighted.total === null ? 'ناقص' : e.weighted.total.toFixed(1) + '%'}</span></td>
+                <td>${e.combinedAvg.toFixed(1)}%</td>
                 <td>${e.teleAvg !== null ? e.teleAvg.toFixed(1)+'%' : '-'}</td>
                 <td>${e.accAvg !== null ? e.accAvg.toFixed(1)+'%' : '-'}</td>
                 <td>${e.mlmAvg !== null ? e.mlmAvg.toFixed(1)+'%' : '-'}</td>
@@ -2766,7 +3127,7 @@
     function updatePreviousScoreComparison(stats, explicitScore = null) {
         if (!stats) return;
         const auto = previousMonthlyScores[stats.name];
-        const prev = explicitScore !== null ? explicitScore : (Number.isFinite(Number(auto)) ? Number(auto) : null);
+        const prev = explicitScore !== null ? explicitScore : (auto != null && auto !== '' && Number.isFinite(Number(auto)) ? Number(auto) : null);
         const prevEl = document.getElementById('mPreviousScore');
         const changeEl = document.getElementById('mScoreChange');
         if (prev === null) { prevEl.textContent = 'ثبت نشده'; changeEl.textContent = '—'; changeEl.style.color='var(--ink-soft)'; return; }
@@ -2856,10 +3217,12 @@
             const obj=JSON.parse(reader.result); const scores=obj.scores || obj;
             if (!scores || typeof scores !== 'object' || Array.isArray(scores)) throw new Error();
             previousMonthlyScores=scores; previousMonthlyProfiles=obj.profiles || {}; previousMonthLabel=obj.month || 'ماه قبل';
+            saveRecovery();
             const profileCount=Object.keys(previousMonthlyProfiles).length;
             document.getElementById('previousScoresStatus').textContent='دیتای «'+previousMonthLabel+'» بارگذاری شد ('+Object.keys(scores).length+' کارشناس، '+profileCount+' پروفایل المان)';
             const ex=document.getElementById('mExpertName').textContent.trim();
-            if (Number.isFinite(Number(scores[ex]))) document.getElementById('mPreviousScoreInput').value=Number(scores[ex]).toFixed(1);
+            document.getElementById('mPreviousScoreInput').value = scores[ex] != null && scores[ex] !== '' && Number.isFinite(Number(scores[ex])) ? Number(scores[ex]).toFixed(1) : '';
+            if (reportEdits[reportEditKey(ex)]) { delete reportEdits[reportEditKey(ex)].previousScore; saveRecovery(); }
             syncMinutesEditableFields();
             renderMonthlyElementsComparison(ex, combinedDataset.filter(r => r.expertName === ex));
         } catch(e) { alert('ساختار فایل JSON معتبر نیست. فایل خروجی همین پنل را انتخاب کنید.'); } };
@@ -2908,12 +3271,15 @@
         const persianFullDate = now.toLocaleDateString('fa-IR', {year: 'numeric', month: 'long', day: 'numeric'});
         const periodInput = document.getElementById('mReportPeriodInput');
         const reportRecords = combinedDataset.filter(record => record.expertName === ex);
-        periodInput.value = getRegistrationDatePeriod(reportRecords) || persianFullDate || persianMonth;
+        const savedReport = reportEdits[reportEditKey(ex)] || {};
+        periodInput.value = savedReport.period || getRegistrationDatePeriod(reportRecords) || persianFullDate || persianMonth;
+        document.getElementById('mCustomNotesInput').value = savedReport.notes || '';
         document.getElementById('mPersianMonth').textContent = periodInput.value.trim();
         document.getElementById('mIssuanceDate').textContent = persianFullDate;
 
         document.getElementById('mExpertName').textContent = ex;
-        document.getElementById('mCombinedScore').textContent = stats.combinedAvg.toFixed(1) + '%';
+        const weighted = calculateWeightedScore(stats, getSessionTeam());
+        document.getElementById('mCombinedScore').textContent = weighted.total === null ? 'ناقص؛ جزئیات را ببینید' : weighted.total.toFixed(1) + '%';
         document.getElementById('mTeleScore').textContent = stats.teleAvg !== null ? stats.teleAvg.toFixed(1) + '%' : 'فاقد داده';
         document.getElementById('mAccScore').textContent = stats.accAvg !== null ? stats.accAvg.toFixed(1) + '%' : 'فاقد داده';
         document.getElementById('mMlmScore').textContent = stats.mlmAvg !== null ? stats.mlmAvg.toFixed(1) + '%' : 'فاقد داده';
@@ -2923,8 +3289,10 @@
         document.getElementById('mTotalCalls').textContent = ((stats.teleCount || 0) + (stats.accCount || 0) + (stats.mlmCount || 0)) + ' تماس';
         document.getElementById('mRedlines').textContent = stats.redlines + ' مورد';
         const importedPrevious = previousMonthlyScores[ex];
-        document.getElementById('mPreviousScoreInput').value = Number.isFinite(Number(importedPrevious)) ? Number(importedPrevious).toFixed(1) : '';
-        updatePreviousScoreComparison(stats);
+        document.getElementById('mPreviousScoreInput').value = savedReport.previousScore ?? (importedPrevious != null && importedPrevious !== '' && Number.isFinite(Number(importedPrevious)) ? Number(importedPrevious).toFixed(1) : '');
+        syncMinutesEditableFields();
+        renderSupplementaryReport(ex);
+        renderSituationalDetails(ex);
 
         document.getElementById('mTeleDetailsZone').innerHTML = document.getElementById('teleCriteriaBreakdownContainer').innerHTML;
         document.getElementById('mAccDetailsZone').innerHTML = document.getElementById('accCriteriaBreakdownContainer').innerHTML;
@@ -3435,8 +3803,11 @@
         setDisplay('teleBox', isAdmin || team === 'tele');
         setDisplay('accBox', isAdmin || team === 'account');
         setDisplay('mlmBox', isAdmin || team === 'mlm');
-        setDisplay('btnManualSave', isAdmin && !FS_SUPPORTED);
-        setDisplay('btnManualLoad', isAdmin && !FS_SUPPORTED);
+        setDisplay('supplementaryBox', true);
+        setDisplay('teleSummaryLabel', isAdmin || team === 'tele');
+        setDisplay('accountSummaryLabel', isAdmin || team === 'account');
+        setDisplay('btnManualSave', isAdmin);
+        setDisplay('btnManualLoad', isAdmin);
 
         setDisplay('kpiContainer', hasVisibleData && !mlmOnly);
         setDisplay('kpiCombinedCard', isAdmin && hasVisibleData);
