@@ -21,14 +21,14 @@ const readCache = {
   ttl: 120000,
   key: 'crmqc.readCache.v1',
   signal: 'crmqc.readCache.invalidate.v1',
-  entries: {}, pending: {}, token: '', epoch: 0,
+  entries: {}, pending: {}, token: '', epoch: 0, model: null, modelPending: null,
   allowed(url) {
     const path = url.split('?')[0];
     return /^\/api\/(bootstrap|dashboard|reports|portfolio(?:\/.*)?|tickets(?:\/.*)?|socials(?:\/.*)?|agents(?:\/.*)?|data\/status|calls\/analysis|expert-ref(?:\/.*)?|criteria|elements|fiscal-months(?:\/.*)?|monthly-summary|action-types|actions(?:\/.*)?|reminders(?:\/.*)?)$/.test(path);
   },
   scope(token) {
     if (this.token === token) return;
-    this.epoch++; this.entries = {}; this.pending = {}; this.token = token;
+    this.epoch++; this.entries = {}; this.pending = {}; this.model = null; this.modelPending = null; this.token = token;
     if (!token) return;
     try {
       const data = JSON.parse(sessionStorage.getItem(this.key) || 'null');
@@ -48,9 +48,61 @@ const readCache = {
     } catch (e) { try { sessionStorage.removeItem(this.key); } catch (_) {} }
   },
   clear(broadcast) {
-    this.epoch++; this.entries = {}; this.pending = {};
+    this.epoch++; this.entries = {}; this.pending = {}; this.model = null; this.modelPending = null;
     try { sessionStorage.removeItem(this.key); } catch (e) {}
     if (broadcast) try { localStorage.setItem(this.signal, Date.now() + ':' + Math.random()); } catch (e) {}
+  },
+  preload() {
+    const token = window.QCAuth && window.QCAuth.token || '';
+    if (!window.APP_SCRIPT_MODE || !token || api.offline || api._writes.size) return null;
+    this.scope(token);
+    if (this.model) return Promise.resolve(this.model);
+    if (this.modelPending) return this.modelPending;
+    const epoch = this.epoch;
+    const promise = api._request('GET', '/api/read-model').then(data => {
+      if (epoch === this.epoch && token === (window.QCAuth && window.QCAuth.token) &&
+          data && ['agents','tickets','socials','callFeedbacks'].every(k => Array.isArray(data[k]))) this.model = data;
+      return this.model;
+    }).catch(() => null).finally(() => { if (this.modelPending === promise) this.modelPending = null; });
+    this.modelPending = promise; return promise;
+  },
+  local(url) {
+    const data = this.model, R = window.QCReports;
+    if (!data || !R) return undefined;
+    const u = new URL(url, location.href), q = Object.fromEntries(u.searchParams.entries()), path = u.pathname;
+    if (R.validateRange(q)) return undefined;
+    if (path === '/api/agents') return data.agents;
+    if (path === '/api/dashboard') return R.dashboard(data, q);
+    if (path === '/api/expert-ref') return window.QCExpertRef.overview(data,q);
+    if (path === '/api/expert-ref/review') return window.QCExpertRef.reviewDashboard(data,q);
+    if (path.startsWith('/api/expert-ref/')) return window.QCExpertRef.detail(data,decodeURIComponent(path.slice('/api/expert-ref/'.length)),q);
+    if (path === '/api/actions') return q.agent ? (data.agentActions[q.agent] || []) : data.agentActions;
+    if (path === '/api/reminders') return window.QCExpertRef.reminderList(data,q.agent || null);
+    if (path === '/api/action-types') return {items:window.QCExpertRef.actionTypes(data)};
+    if (path === '/api/calls/analysis') return R.callAnalysis(data,q,window.QCParse.resolver(data.settings.callCriteria));
+    if (path === '/api/tickets' || path === '/api/socials') {
+      let rows = R.filterRows(path === '/api/tickets' ? data.tickets : data.socials, q, data);
+      if (path === '/api/socials' && q.sla) rows = rows.filter(r => r.slaStatus === q.sla);
+      if (q.search) rows = rows.filter(r => ((r.agentName||'')+' '+(r.ticketCode||'')+' '+(r.messenger||'')+' '+(r.qcAgent||'')+' '+(r.comment||'')).includes(q.search));
+      rows = rows.slice().sort((a,b) => b.id-a.id);
+      const total=rows.length, page=+q.page||1, per=Math.min(+q.per||15,500);
+      return {rows:rows.slice((page-1)*per,page*per),total,page,per};
+    }
+    if (path === '/api/portfolio/agents') return {rows:R.portfolioAgents(data,q)};
+    if (path === '/api/portfolio' && q.ident) return R.agentProfile(data, C.faToEn(q.ident), {from:q.from,to:q.to}) || undefined;
+    if (path === '/api/data/status') return R.dataStatus(data,q);
+    if (path === '/api/reports') {
+      const type=q.type || 'social', level=q.level === 'team' ? 'team' : 'agent';
+      const elements=R.elementRates ? R.elementRates(data,q) : undefined;
+      if (type === 'combined') return {type,level,rows:R.combinedAgentReport(data,q),elements};
+      if (type === 'call') {
+        const rep=R.callReport(data,level,q,window.QCParse.resolver(data.settings.callCriteria));
+        return {type:'call',level,rows:rep.rows,calls:rep.calls,redlineRows:rep.redlineRows,elements:Object.assign({},elements,{call:rep.elements})};
+      }
+      const tt=type === 'ticket' ? 'ticket' : 'social';
+      return {type:tt,level,rows:tt === 'ticket' ? R.ticketReport(data,level,q) : R.socialReport(data,level,q),elements};
+    }
+    return undefined;
   },
   async get(url, load) {
     const token = window.QCAuth && window.QCAuth.token || '';
@@ -93,21 +145,28 @@ const api = {
     if (token) h['x-qc-token'] = token;
     return Object.keys(h).length ? h : undefined;
   },
-  async req(method,url,body){
-    url = App.withDateRange(url, method);
+  async req(method,url,body,exactRange){
+    if (!exactRange) url = App.withDateRange(url, method);
     const write = method !== 'GET';
     const token = window.QCAuth && window.QCAuth.token;
+    if (!write && token && !api.offline && !this._writes.size && window.APP_SCRIPT_MODE) {
+      readCache.scope(token);
+      if (readCache.modelPending) await readCache.modelPending;
+      if (token !== (window.QCAuth && window.QCAuth.token)) return this._request(method, url, body, exactRange);
+      const local = readCache.local(url);
+      if (local !== undefined) return JSON.parse(JSON.stringify(local));
+    }
     if (!write && token && !api.offline && readCache.allowed(url) && !this._writes.size)
-      return readCache.get(url, () => this._request(method, url, body));
+      return readCache.get(url, () => this._request(method, url, body, exactRange));
     if (write) { api._revNoted = false; readCache.clear(true); }
-    const work = this._request(method, url, body);
+    const work = this._request(method, url, body, exactRange);
     if (write) this._writes.add(work);
     try {
       const result = await work;
       if (write && window.App && !api._revNoted) window.App.syncAfterWrite();
       return result;
     } finally {
-      if (write) { this._writes.delete(work); readCache.clear(true); }
+      if (write) { this._writes.delete(work); readCache.clear(true); if (!this._writes.size) readCache.preload(); }
     }
   },
   unauthorized(message) {
@@ -116,8 +175,7 @@ const api = {
     window.QCAuth.clear();
     window.QCAuth.showGate(message || 'نشست شما پایان یافته است؛ دوباره وارد شوید.');
   },
-  async _request(method, url, body) {
-    url = App.withDateRange(url, method);
+  async _request(method, url, body, exactRange) {
     if (!api.offline) {
       try {
         const res = await fetch(url, {
@@ -156,7 +214,7 @@ const api = {
         if (res.ok) {
           api.offline = false; api._lastProbe = 0; api._hideOfflineTag();
           toast.success('اتصال به سرور برقرار شد — حالت آنلاین فعال است');
-          return api.req(method, url, body);
+          return api.req(method, url, body, exactRange);
         }
       } catch (e) { /* هنوز آفلاین */ }
     }
@@ -171,6 +229,7 @@ const api = {
   },
   clearCache: (broadcast) => readCache.clear(!!broadcast),
   get: (url) => api.req('GET', url),
+  getExact: (url) => api.req('GET', url, null, true),
   post: (url, b) => api.req('POST', url, b || {}),
   put: (url, b) => api.req('PUT', url, b || {}),
   del: (url, body) => api.req('DELETE', url, body),
@@ -1013,6 +1072,7 @@ const App = {
     await this.refreshCounts();
     $('#dataSourceBadge').textContent = window.APP_SCRIPT_MODE ? 'Google Sheets' : api.offline ? 'آفلاین' : 'سرور';
     this.startSyncWatch();
+    readCache.preload();
   },
 
   /* نام/نقش کاربر واردشده در نوار بالا + دکمه خروج (بند ۵) */
@@ -1049,6 +1109,7 @@ const App = {
   markStale(rev) {
     readCache.clear(false);
     this._pendingRevision = rev;
+    readCache.preload();
     const chip = $('#syncChip');
     if (chip) { chip.hidden = false; chip.classList.add('pulse'); }
   },

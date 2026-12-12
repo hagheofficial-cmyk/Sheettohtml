@@ -684,6 +684,15 @@
     };
   }
 
+  /* Read-only, credential-free projection; callers must scope data before invoking. */
+  function clientReadModel(data) {
+    var meta = data.callImport || {};
+    return { agents:data.agents || [], tickets:data.tickets || [], socials:data.socials || [],
+      callFeedbacks:data.callFeedbacks || [], agentActions:data.agentActions || {}, reminders:data.reminders || [], actionTypes:data.actionTypes || null,
+      settings:{callCriteria:(data.settings || {}).callCriteria || null},
+      callImport:{situationalFiles:meta.situationalFiles || [], storedActions:meta.storedActions || {}, voiceMeta:meta.voiceMeta || {}} };
+  }
+
   /** شمارش زنده‌ی مرکز داده، مستقل از متای آخرین آپلود و شامل تیم‌های بدون دیتا. */
   function dataStatus(data, q) {
     q = q || {};
@@ -727,7 +736,7 @@
 
   return {
     inRange: inRange, validateRange: validateRange, filterRows: filterRows, filterCalls: filterCalls, scoredRows: scoredRows,
-    avgScore: avgScore, hasRedline: hasRedline, criteriaKeys: criteriaKeys, criterionStats: criterionStats, dataStatus: dataStatus, portfolioAgents: portfolioAgents,
+    clientReadModel: clientReadModel, avgScore: avgScore, hasRedline: hasRedline, criteriaKeys: criteriaKeys, criterionStats: criterionStats, dataStatus: dataStatus, portfolioAgents: portfolioAgents,
     monthlyBreakdown: monthlyBreakdown, combinedAgentReport: combinedAgentReport, agentByIdent: agentByIdent, agentProfile: agentProfile,
     ticketReport: ticketReport, socialReport: socialReport, callReport: callReport, elementRates: elementRates, dashboard: dashboard,
     callAnalysis: callAnalysis,

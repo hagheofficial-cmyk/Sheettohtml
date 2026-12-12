@@ -206,6 +206,7 @@ function dispatch(method, url, body) {
     const error = R.validateRange(q);
     if (error) bad(error);
   }
+  if (name === 'read-model' && method === 'GET') return clone(R.clientReadModel(db));
   if (name === 'data' && id === 'status' && method === 'GET') return clone(R.dataStatus(db, q));
   if (name === 'portfolio' && id === 'agents' && method === 'GET') return clone({ rows: R.portfolioAgents(db, q) });
 

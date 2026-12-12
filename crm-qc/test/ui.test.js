@@ -287,3 +287,31 @@ test('data center links an unmatched name and edits a fiscal month', async t => 
   assert.equal((await w.LocalApi.get('/api/fiscal-months')).months.find(m=>m.id==='auto-1405-09').from,'1405/08/20');
   assert.equal(w.App.presetRange('fm:auto-1405-09').from,'1405/08/20');
 });
+
+test('bulk PDF exports one complete profile per team member in a zip', async t => {
+  const {w,dom}=browser(); t.after(()=>dom.window.close()); await w.App.boot(); w.App.bindDateRangeUI(); await w.App.setDateRange({from:'1405/06/20',to:'1405/06/20'}); await go(w,'portfolio');
+  const saved=[], downloads=[]; let captures=0;
+  w.JSZip=class { file(name, data) { saved.push({name,data}); } async generateAsync() { return new w.Blob(['zip']); } };
+  w.QCCapture.downloadPdf=async (element,name,prep,opts)=>{ assert.ok(element.textContent.includes(name)); assert.ok(element.textContent.includes('1405/08/19')); assert.ok(element.textContent.includes('1405/09/19')); assert.ok(element.textContent.includes('هیچ ریتی')); assert.equal(opts.blob,true); captures++; return {blob:new w.Blob(['pdf'])}; };
+  w.URL.createObjectURL=()=> 'blob:zip'; w.URL.revokeObjectURL=()=>{};
+  w.HTMLAnchorElement.prototype.click=function(){downloads.push(this.download)};
+  const $=s=>w.document.querySelector(s);
+  $('#bulkTeam').value='Tele Sales'; $('#bulkFiscal').value='auto-1405-09'; $('#bulkStart').click();
+  for(let n=0;n<80 && $('#bulkStart').disabled;n++) await settle();
+  assert.equal(captures,2); assert.equal(saved.length,2); assert.ok(saved.every(x=>x.name.endsWith('.pdf')));
+  assert.equal(downloads.length,1); assert.ok(downloads[0].endsWith('.zip'));
+  assert.ok($('#bulkProgress').textContent.includes('۲ کارنامه'));
+});
+
+test('bulk image ZIP reports individual failures instead of silently omitting them', async t => {
+  const {w,dom}=browser(); t.after(()=>dom.window.close()); await w.App.boot(); w.App.bindDateRangeUI(); await go(w,'portfolio');
+  const files=[]; let n=0;
+  w.JSZip=class { file(name,data){files.push({name,data});} async generateAsync(){return new w.Blob(['zip']);} };
+  w.QCCapture.imageBlob=async ()=>{if (++n===1) throw new Error('رندر ناموفق'); return new w.Blob(['png']);};
+  w.URL.createObjectURL=()=> 'blob:zip'; w.URL.revokeObjectURL=()=>{}; w.HTMLAnchorElement.prototype.click=function(){};
+  const $=s=>w.document.querySelector(s); $('#bulkTeam').value='Tele Sales'; $('#bulkFiscal').value='auto-1405-09'; $('#bulkFormat').value='png'; $('#bulkStart').click();
+  for(let i=0;i<80 && $('#bulkStart').disabled;i++) await settle();
+  assert.equal(n,2); assert.ok(files.some(x=>x.name.endsWith('.png')));
+  assert.ok(files.some(x=>x.name==='خطاهای خروجی.txt' && x.data.includes('رندر ناموفق')));
+  assert.ok($('#bulkProgress').textContent.includes('خطا'));
+});

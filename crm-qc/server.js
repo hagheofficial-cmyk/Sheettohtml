@@ -439,6 +439,7 @@ async function dispatchApi(req, res, pathname, query, body, session) {
     if (error) return bad(res, error);
   }
 
+  if (pathname === '/api/read-model' && method === 'GET') return ok(res, QCReports.clientReadModel(db));
   if (pathname === '/api/data/status' && method === 'GET') {
     return ok(res, memoized(dataEpoch + '|' + scopeKeyOf(session) + '|status|' + qkey(query), () => QCReports.dataStatus(db, query)));
   }

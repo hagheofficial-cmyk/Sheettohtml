@@ -27,6 +27,14 @@ async function render(root, arg) {
       </div>
     </div>
 
+    <div class="card" style="margin-bottom:16px"><div class="card-head"><div><h3>خروجی گروهی کارنامه‌ها</h3><div class="sub">یک پرونده کامل برای هر کارشناس، در یک فایل ZIP</div></div></div>
+      <div class="card-pad" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
+        <div class="field"><label>تیم</label><select class="input" id="bulkTeam"><option value="">انتخاب تیم</option></select></div>
+        <div class="field"><label>ماه مالی</label><select class="input" id="bulkFiscal"><option value="">انتخاب ماه مالی</option></select></div>
+        <div class="field"><label>نوع فایل</label><select class="input" id="bulkFormat"><option value="pdf">PDF</option><option value="png">عکس PNG</option></select></div>
+        <button class="btn primary" id="bulkStart">ساخت ZIP کارنامه‌ها</button><button class="btn ghost" id="bulkCancel" hidden>لغو</button>
+        <span id="bulkProgress" role="status" aria-live="polite"></span>
+      </div></div>
     <div class="card" id="pAll" style="margin-bottom:16px"><div class="loading-page"><div class="spinner"></div><p>در حال بارگذاری فهرست کارشناسان…</p></div></div>
 
 `;
@@ -51,6 +59,54 @@ async function render(root, arg) {
   const teamSlot = $('#pTeamSlot', root);
   if (!teamSlot || !root.isConnected) return;
   teamSlot.replaceWith(msTeams);
+
+  const bulkTeam = $('#bulkTeam',root), bulkFiscal = $('#bulkFiscal',root), bulkStart = $('#bulkStart',root), bulkCancel = $('#bulkCancel',root), bulkProgress = $('#bulkProgress',root);
+  bulkTeam.innerHTML += teams.map(t => `<option value="${esc(t)}">${esc(QCParse.displayTeam(t))}</option>`).join('');
+  bulkFiscal.innerHTML += (App.fiscalOptions ? App.fiscalOptions() : []).slice().reverse().map(m => `<option value="${esc(m.id)}">${esc(m.name)} — ${esc(m.from)} تا ${esc(m.to)}</option>`).join('');
+  let bulkStopped = false;
+  bulkCancel.addEventListener('click', () => { bulkStopped = true; bulkProgress.textContent = 'در حال لغو…'; });
+  bulkStart.addEventListener('click', async () => {
+    const team = bulkTeam.value, month = (App.fiscalOptions ? App.fiscalOptions() : []).find(m => m.id === bulkFiscal.value), format = $('#bulkFormat',root).value;
+    if (!team || !month) { toast.error('تیم و ماه مالی را انتخاب کنید'); return; }
+    if (typeof window.JSZip !== 'function') { toast.error('کتابخانه ZIP بارگذاری نشده است'); return; }
+    const zip = new window.JSZip(), errors = [], token = window.QCAuth && window.QCAuth.token;
+    const safe = name => String(name || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').replace(/^\.+/, '').trim() || 'کارشناس';
+    bulkStopped = false; bulkStart.disabled = true; bulkCancel.hidden = false; bulkTeam.disabled = true; bulkFiscal.disabled = true; $('#bulkFormat',root).disabled = true; master.style.pointerEvents = 'none'; msTeams.style.pointerEvents = 'none'; $('#pSearch',root).disabled = true;
+    const host = document.createElement('div'); host.className = 'profile-content';
+    host.style.cssText = 'position:fixed;left:-20000px;top:0;width:1200px;z-index:-1'; document.body.appendChild(host);
+    try {
+      clearProfile();
+      const q = new URLSearchParams({team, from: month.from, to: month.to});
+      const listing = await api.getExact('/api/portfolio/agents?' + q.toString());
+      const people = listing.rows || [];
+      if (!people.length) throw new Error('کارشناسی برای این تیم پیدا نشد');
+      let completed = 0;
+      for (const [i, person] of people.entries()) {
+        if (bulkStopped || !root.isConnected || (window.QCAuth && window.QCAuth.token) !== token) { bulkStopped = true; break; }
+        bulkProgress.textContent = `در حال ساخت ${fa(i+1)} از ${fa(people.length)}: ${person.name}`;
+        try {
+          const query = new URLSearchParams({ident: person.name, team, from: month.from, to: month.to});
+          const data = await api.getExact('/api/portfolio?' + query.toString());
+          if (bulkStopped || !root.isConnected || (window.QCAuth && window.QCAuth.token) !== token) { bulkStopped = true; break; }
+          App.clearCharts(); curData = data;
+          renderProfile(host, data, `${month.name} · ${month.from} تا ${month.to}`);
+          App.charts.forEach(c => { if (c.update) c.update('none'); });
+          const blob = format === 'pdf' ? (await QCCapture.downloadPdf(host, person.name, revealAll, {blob:true})).blob : await QCCapture.imageBlob(host, revealAll);
+          zip.file(`${String(i+1).padStart(3,'0')} - ${safe(person.name)}.${format}`, blob); completed++;
+        } catch (e) { errors.push(person.name + ': ' + (e.message || e)); }
+      }
+      if (bulkStopped) { bulkProgress.textContent = 'عملیات لغو شد؛ فایلی دانلود نشد.'; return; }
+      if (!completed) throw new Error('هیچ کارنامه‌ای ساخته نشد. ' + errors.join('؛ '));
+      if (errors.length) zip.file('خطاهای خروجی.txt', errors.join('\n'));
+      bulkProgress.textContent = 'در حال فشرده‌سازی…';
+      const blob = await zip.generateAsync({type:'blob', compression:'DEFLATE'});
+      if (bulkStopped || !root.isConnected || (window.QCAuth && window.QCAuth.token) !== token) { bulkProgress.textContent = 'عملیات لغو شد؛ فایلی دانلود نشد.'; return; }
+      const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = `کارنامه ${safe(team)} - ${safe(month.name)}.zip`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
+      bulkProgress.textContent = `${fa(completed)} کارنامه آماده شد${errors.length ? '؛ ' + fa(errors.length) + ' خطا در فایل خطاهای خروجی' : ''}.`;
+      if (errors.length) toast.error('بعضی پرونده‌ها ساخته نشدند؛ فایل خطاهای خروجی را بررسی کنید'); else toast.success('ZIP کارنامه‌ها آماده شد');
+    } catch (e) { bulkProgress.textContent = 'خطا در ساخت ZIP'; toast.error(e.message); }
+    finally { host.remove(); App.clearCharts(); curData = null; bulkStart.disabled = false; bulkCancel.hidden = true; bulkTeam.disabled = false; bulkFiscal.disabled = false; $('#bulkFormat',root).disabled = false; master.style.pointerEvents = ''; msTeams.style.pointerEvents = ''; $('#pSearch',root).disabled = false; }
+  });
 
   /* ------------------------- فهرست اصلی کارشناسان با دیتا ------------------------- */
   function periodQ() {
@@ -489,9 +545,9 @@ async function render(root, arg) {
         </div>
       </div>
 
-      <div class="profile-summary"><div class="summary-block"><small>میانگین ساده ریت‌های معتبر (غیر وزنی)</small><strong>${QCReports.avgScore(T.rows.concat(S.rows,Ph.rows))===''?'—':fa(QCReports.avgScore(T.rows.concat(S.rows,Ph.rows)))}</strong></div>
-        <div class="summary-block"><small>تعداد کل ریت‌ها</small><strong>${fa(T.count+S.count+Ph.count)}</strong></div><div class="summary-block"><small>ریت‌های نمره‌دار</small><strong>${fa(T.scoredCount+S.scoredCount+Ph.scoredCount)}</strong></div>
-        <div class="summary-block"><small>ردلاین‌ها؛ تیکت / سوشال / تماس</small><strong>${fa(T.redlineZero)} / ${fa(S.rows.filter(r=>QCReports.hasRedline(r,'social')).length)} / ${fa(Ph.redlineCount)}</strong></div></div>
+      <div class="profile-summary profile-score-summary">
+        ${[['نمره کل',d.finalScore,'نمره وزنی از ۱۰۰'],['المان‌های ثابت تماس',d.finalComponents.call,'وزن ۴۵٪'],['المان‌های موقعیتی تماس',d.finalComponents.situational,'وزن ۲۵٪'],['نمره تیکت',d.finalComponents.ticket,'وزن ۱۵٪'],['نمره پیام‌رسان',d.finalComponents.social,'وزن ۱۵٪']].map(([label,value,weight]) => `<div class="summary-block"><small>${esc(label)}</small><strong>${value === '' || value == null ? 'ناقص' : fa(value)}</strong><small>${weight}</small></div>`).join('')}
+      </div>
 
       ${(T.count + S.count + Ph.count) === 0 ? `<div class="card" style="margin-bottom:16px;border-color:rgba(251,191,36,.35)">
         <div class="card-pad" style="display:flex;gap:12px;align-items:flex-start">
@@ -575,8 +631,8 @@ async function render(root, arg) {
     const seeAll = $('#pSeeAll', body);
     if (seeAll) seeAll.addEventListener('click', () => App.setDateRange({ from: '', to: '', preset: 'all' }));
     if (d.actions.length || true) {
-      const wrap = $('#pActionsWrap');
-      $('#pAddAction').addEventListener('click', () => {
+      const wrap = $('#pActionsWrap', body);
+      $('#pAddAction', body).addEventListener('click', () => {
         const title = prompt('عنوان اقدام اصلاحی را وارد کنید:');
         if (!title || !title.trim()) return;
         api.post('/api/actions', { agent: curAgent, title: title.trim() })
@@ -629,7 +685,7 @@ async function render(root, arg) {
         label: '', borderColor: color, backgroundColor: color + '33', tension: .35, pointRadius: 3,
         data: allKeys.map(k => { const m = mIdx(arr, k); return m && m.avgScore !== '' ? m.avgScore : null; })
       });
-      App.chart($('#pmChart'), {
+      App.chart($('#pmChart', body), {
         type: 'line',
         data: {
           labels,

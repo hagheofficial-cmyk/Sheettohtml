@@ -102,3 +102,26 @@ test('changed permissions or rejected session cannot reuse persisted data', asyn
     assert.equal(w.QCAuth.token, '');
   } finally { dom.window.close(); }
 });
+
+test('Apps Script preloads scoped data once and computes navigation locally, invalidated on writes', async () => {
+  const {fixture}=require('./helpers'); const data=fixture(); const calls=[];
+  const {dom,w}=browser('public',undefined,async (url,opts)=>{
+    calls.push([url,opts.method]);
+    if (url==='/api/bootstrap') return reply({agents:data.agents,teams:['Tele Sales','Account'],qcAgents:[],settings:data.settings,counts:{tickets:3,socials:3,calls:7},auth:{required:true,user:{name:'A',role:'admin'}},revision:1});
+    if (url==='/api/read-model') return reply({agents:data.agents,tickets:data.tickets,socials:data.socials,callFeedbacks:data.callFeedbacks,agentActions:{},settings:{},callImport:{}});
+    if(opts.method!=='GET') return reply({ok:true});
+    return reply({revision:2});
+  });
+  try {
+    w.APP_SCRIPT_MODE=true; w.QCAuth.token='test-token';
+    await w.App.boot();
+    const d=await w.UI.api.getExact('/api/dashboard?from=1405/06/20&to=1405/06/20');
+    assert.equal(d.callCount,5);
+    await w.UI.api.get('/api/portfolio/agents?from=1405/06/20&to=1405/06/20');
+    assert.equal(calls.filter(c=>c[0]==='/api/read-model').length,1);
+    assert.equal(calls.filter(c=>c[0].startsWith('/api/dashboard')).length,0);
+    await w.UI.api.post('/api/actions',{title:'change'});
+    await w.UI.api.getExact('/api/dashboard?from=1405/06/20&to=1405/06/20');
+    assert.equal(calls.filter(c=>c[0]==='/api/read-model').length,2);
+  } finally {dom.window.close();}
+});

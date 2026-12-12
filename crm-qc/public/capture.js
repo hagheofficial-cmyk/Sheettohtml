@@ -117,7 +117,7 @@ function tileEnd(offset, proposed, pageSize, blocks) {
 
 /* PDF به صورت تکه‌های مستقل ساخته می‌شود تا محدودیت اندازهٔ canvas
  * مرورگر باعث حذف انتهای پرونده‌های بلند نشود. */
-async function downloadPdf(source, filename, prepare) {
+async function downloadPdf(source, filename, prepare, options) {
   if (!source || !source.isConnected) throw new Error('پرونده‌ی آماده‌ای برای خروجی وجود ندارد');
   if (typeof window.html2canvas !== 'function') throw new Error('کتابخانه‌ی عکس بارگذاری نشده است');
   const lib = window.jspdf && (window.jspdf.jsPDF || window.jspdf);
@@ -179,10 +179,16 @@ async function downloadPdf(source, filename, prepare) {
       canvas.width = canvas.height = 0;
       first = last;
     }
-    pdf.save(fileName(filename, 'pdf'));
-    return { pages: pages.length, width, height };
+    const blob = options && options.blob ? pdf.output('blob') : null;
+    if (!blob) pdf.save(fileName(filename, 'pdf'));
+    return { pages: pages.length, width, height, blob };
   } finally { host.remove(); }
 }
 
-window.QCCapture = { download, downloadPdf, toCanvas };
+async function imageBlob(source, prepare) {
+  const canvas = await toCanvas(source, prepare);
+  try { return await new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('ساخت تصویر ممکن نشد')), 'image/png')); }
+  finally { canvas.width = canvas.height = 0; }
+}
+window.QCCapture = { download, downloadPdf, toCanvas, imageBlob };
 })();

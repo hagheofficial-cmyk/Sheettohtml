@@ -968,6 +968,7 @@ function wantedTabsFor_(method, pathOnly, body) {
     /* بارگذاری اولیه: فقط تب‌های سبک؛ شمارنده‌های پایین صفحه با getLastRow
      * (بدون خواندن ردیف‌ها) پر می‌شوند. */
     if (p === '/api/bootstrap') return QC_GAS_SMALL_TABS.slice();
+    if (p === '/api/read-model') return withSmall_(['tickets', 'socials', 'callFeedbacks', 'agentActions', 'reminders']);
     if (p.indexOf('/api/tickets') === 0) return withSmall_(['tickets']);
     if (p.indexOf('/api/socials') === 0) return withSmall_(['socials']);
     if (p.indexOf('/api/calls/analysis') === 0) return withSmall_(['callFeedbacks']);

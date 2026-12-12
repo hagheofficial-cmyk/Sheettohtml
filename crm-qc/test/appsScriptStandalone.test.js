@@ -765,7 +765,7 @@ test('Apps Script bundle: پرونده کارشناس و پاپ‌آپ کارش�
   assert.ok(body, 'پاپ‌آپ پرونده باز شد');
   assert.ok(body.innerHTML.length > 4000, 'پاپ‌آپ خالی نیست');
   assert.ok(body.textContent.includes(target.name));
-  assert.ok(body.textContent.includes('تعداد کل ریت‌ها'), 'خلاصه‌ی نمره‌ها در پاپ‌آپ هست');
+  assert.ok(body.textContent.includes('المان‌های ثابت تماس') && body.textContent.includes('وزن ۴۵٪'), 'خلاصه‌ی نمره‌ها در پاپ‌آپ هست');
 });
 
 test('anonymous web app fails closed and does not expose sheet or legacy report settings', () => {
@@ -987,4 +987,21 @@ test('Apps Script saves a confirmed name alias and fiscal override across sheet 
   assert.equal(prof.calls.count,1); assert.equal(prof.calls.avgScore,80);
   const other=context.crmqcApi('POST','/api/agents',{name:'نام مستقل آزمایشی',team:'tele',ext:778898}).data;
   assert.equal(context.crmqcApi('PUT','/api/agents/'+agent.id,{aliases:[other.name]}).status,400);
+});
+
+test('read model requires authentication, scopes records, and excludes credentials', () => {
+  const {context} = createAppsScriptContext(); context.setupStandaloneApp_();
+  const admin=useTestAdmin(context), api=(method,path,body,token)=>context.crmqcApi(method,path,body||{},token);
+  const agents=api('GET','/api/agents',null,admin).data;
+  const first=agents.find(a=>a.ext), second=agents.find(a=>a.ext && a.ext!==first.ext);
+  assert.equal(api('POST','/api/qc-users',{name:'محدود آزمایشی',role:'qc',active:true,exts:[first.ext],password:'strong-password-test'},admin).status,200);
+  const login=api('POST','/api/auth/login',{name:'محدود آزمایشی',password:'strong-password-test'});
+  assert.equal(login.status,200);
+  assert.equal(api('GET','/api/read-model',null,null).status,401);
+  const r=api('GET','/api/read-model',null,login.data.token);
+  assert.equal(r.status,200); assert.ok(r.data.agents.some(a=>a.name===first.name));
+  assert.ok(!r.data.agents.some(a=>a.name===second.name));
+  assert.ok(r.data.tickets.every(x=>x.agentName===first.name));
+  assert.equal(r.data.qcUsers,undefined); assert.equal(r.data.callRaw,undefined);
+  assert.equal(r.data.settings.authMode,undefined);
 });

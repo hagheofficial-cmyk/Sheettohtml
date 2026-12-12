@@ -44,3 +44,16 @@ test('PDF captures every page in bounded tiles, including horizontal overflow, a
   await assert.rejects(w.QCCapture.downloadPdf(source, 'profile'), /render failed/);
   assert.equal(w.document.querySelector('.capture-host'), null);
 });
+
+test('PDF can return a blob for ZIP without triggering a download', async t => {
+  const {w,dom}=browser(); t.after(()=>dom.window.close());
+  const source=w.document.createElement('div'); w.document.body.appendChild(source);
+  source.getBoundingClientRect=()=>({width:1200,height:500});
+  Object.defineProperty(w.HTMLElement.prototype,'scrollHeight',{configurable:true,get(){return this.className==='capture-host'?500:0}});
+  const create=w.document.createElement.bind(w.document);
+  w.document.createElement=(name,...args)=>{const e=create(name,...args);if(name==='canvas'){e.getContext=()=>({fillRect(){},drawImage(){}});e.toDataURL=()=> 'data:image/jpeg;base64,abc';}return e;};
+  w.html2canvas=async()=>({width:100,height:100}); let saved=0;
+  w.jspdf={jsPDF:class {constructor(){this.internal={pageSize:{getWidth:()=>595,getHeight:()=>842}};} addPage(){} addImage(){} save(){saved++} output(type){assert.equal(type,'blob');return new w.Blob(['pdf'])}}};
+  const out=await w.QCCapture.downloadPdf(source,'test',null,{blob:true});
+  assert.ok(out.blob instanceof w.Blob); assert.equal(saved,0); assert.equal(w.document.querySelector('.capture-host'),null);
+});
