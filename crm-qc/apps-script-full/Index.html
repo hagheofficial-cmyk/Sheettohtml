@@ -3313,6 +3313,20 @@ window.QC_SEED = {"version":2,"agents":[{"id":1,"ext":3073,"name":"مبینا س
     return {
       tickets: T.length, socials: S.length, calls: Ph.length,
       diagnostics: P.importDiagnostics(Ph, data.agents || []),
+      unmatchedNames: (function () {
+        var names = new Map();
+        function add(name, source) {
+          name = P.normName(name); if (!name || P.resolveExpert(data.agents || [], name).agent) return;
+          var key = P.nameKey(name), item = names.get(key) || { name: name, count: 0, sources: [] };
+          item.count++; if (!item.sources.includes(source)) item.sources.push(source); names.set(key, item);
+        }
+        Ph.forEach(r => add(r.expertName, 'تماس'));
+        T.forEach(r => add(r.agentName, 'تیکت'));
+        S.forEach(r => add(r.agentName, 'پیام‌رسان'));
+        ((data.callImport || {}).situationalFiles || []).filter(f => (!q.from || f.from === q.from) && (!q.to || f.to === q.to))
+          .forEach(f => (f.entries || []).forEach(e => add(e.name, 'خلاصه موقعیتی')));
+        return Array.from(names.values()).sort((a,b) => a.name.localeCompare(b.name, 'fa'));
+      })(),
       byForm: { tele: Ph.filter(function (r) { return r.formType === 'tele'; }).length,
         account: Ph.filter(function (r) { return r.formType === 'account'; }).length,
         mlm: Ph.filter(function (r) { return r.formType === 'mlm'; }).length },
@@ -3917,12 +3931,14 @@ function save(db, body, id) {
     subgroup: body.subgroup === undefined && old ? old.subgroup : text(body.subgroup),
     active: body.active === undefined ? (old ? old.active !== false : true) : !!body.active,
     /* کارشناس(های) QC مسئول ریت‌کردن این کارشناس — ستون qcAgents تب Agents */
-    qcAgents: body.qcAgents === undefined ? nameList(old ? old.qcAgents : []) : nameList(body.qcAgents)
+    qcAgents: body.qcAgents === undefined ? nameList(old ? old.qcAgents : []) : nameList(body.qcAgents),
+    aliases: body.aliases === undefined ? nameList(old ? old.aliases : []) : nameList(body.aliases)
   });
   if (!Array.isArray(row.qcAgents)) row.qcAgents = [];
   if (!row.name || !row.team) fail('نام و تیم الزامی است');
   const same = db.agents.filter(a => !old || a.id !== old.id);
-  if (same.some(a => [a.name].concat(a.aliases || []).some(n => P.nameKey(n) === P.nameKey(row.name)))) fail('کارشناسی با این نام وجود دارد');
+  row.aliases = (row.aliases || []).filter(n => P.nameKey(n) !== P.nameKey(row.name));
+  if ([row.name].concat(row.aliases).some(name => same.some(a => [a.name].concat(a.aliases || []).some(n => P.nameKey(n) === P.nameKey(name))))) fail('این نام یا نام مستعار متعلق به کارشناس دیگری است؛ ابتدا تداخل را در مدیریت کارشناسان بررسی کنید');
   if (row.ext != null && same.some(a => a.ext != null && extension(a.ext) === row.ext)) fail('این شماره داخلی تکراری است');
   const knownTeam = db.agents.find(a => P.teamKey(a.team) === P.teamKey(row.team));
   if (knownTeam) row.team = knownTeam.team;
@@ -4745,6 +4761,23 @@ function normalizeMonths(rows) {
   return out;
 }
 
+/* دوره پیش‌فرض نام ماه پایان را دارد؛ هر دو روز ۱۹ام شامل می‌شوند. */
+function withDefaults(rows, today) {
+  const now = C.parseDate(today || C.todayJalali());
+  if (!now) return normalizeMonths(rows);
+  const overrides = normalizeMonths(rows), defaults = [];
+  for (let year = now.jy - 3; year <= now.jy + 2; year++) {
+    for (let month = 1; month <= 12; month++) {
+      const prev = C.jalaliMonthAdd(year, month, -1);
+      const id = 'auto-' + year + '-' + ('0' + month).slice(-2);
+      defaults.push({ id, name: C.jalaliMonthLabel(year, month),
+        from: C.formatJalali({jy:prev.jy,jm:prev.jm,jd:19}), to:C.formatJalali({jy:year,jm:month,jd:19}), note:'' });
+    }
+  }
+  const keys = new Set(overrides.map(m => m.id));
+  return normalizeMonths(defaults.filter(m => !keys.has(m.id)).concat(overrides));
+}
+
 function monthById(months, id) {
   return (months || []).find((m) => m.id === text(id)) || null;
 }
@@ -4757,7 +4790,8 @@ function monthOfDate(months, date) {
 
 function currentIndex(months, today) {
   const list = months || [];
-  const hit = monthOfDate(list, today);
+  const t0 = C.parseDate(today || C.todayJalali());
+  const hit = list.slice().reverse().find(m => t0 && C.jalaliInRange(t0, C.parseDate(m.from), C.parseDate(m.to)));
   if (hit) return list.indexOf(hit);
   const t = C.parseDate(today || C.todayJalali());
   let idx = -1;
@@ -4902,7 +4936,7 @@ function monthlySummary(db, opts) {
 }
 
 return {
-  monthOf: monthOf, normalizeMonths: normalizeMonths, monthById: monthById, monthOfDate: monthOfDate,
+  monthOf: monthOf, normalizeMonths: normalizeMonths, withDefaults: withDefaults, monthById: monthById, monthOfDate: monthOfDate,
   currentMonth: currentMonth, previousMonth: previousMonth, currentIndex: currentIndex,
   presetRange: presetRange, presetOptions: presetOptions, isFiscalPreset: isFiscalPreset,
   labelFor: labelFor, monthlySummary: monthlySummary
@@ -5748,6 +5782,7 @@ function fiscalRoute(method, id, body) {
     clean.forEach((m) => {
       if (!m.name) bad('نام ماه مالی الزامی است');
       if (!C.parseDate(m.from) || !C.parseDate(m.to)) bad('تاریخ «' + m.name + '» نامعتبر است');
+      if (C.jalaliCmp(C.parseDate(m.from), C.parseDate(m.to)) > 0) bad('بازه ماه مالی وارونه است');
     });
     db.fiscalMonths = F.normalizeMonths(clean); saveDb();
     return { ok: true, months: clone(db.fiscalMonths) };
@@ -7406,12 +7441,13 @@ const App = {
     const r = this.dateRange;
     return r.from || r.to ? 'از ' + fa(r.from || 'ابتدا') + ' تا ' + fa(r.to || 'انتها') : 'همه تاریخ‌ها';
   },
+  fiscalOptions() { return window.QCFiscal ? window.QCFiscal.withDefaults(this.fiscalMonths) : this.fiscalMonths; },
   presetRange(preset) {
     if (preset === 'all') return { from: '', to: '', preset };
     const t = C.todayJalali(), today = C.formatJalali(t);
     if (preset === 'today') return { from: today, to: today, preset };
     /* بازه‌های ماه مالی از تب Fiscal_Months شیت خوانده می‌شوند (بند ۲) */
-    const fiscal = window.QCFiscal ? window.QCFiscal.presetRange(this.fiscalMonths, preset, today) : null;
+    const fiscal = window.QCFiscal ? window.QCFiscal.presetRange(this.fiscalOptions(), preset, today) : null;
     if (fiscal) return fiscal;
     const month = preset === 'prev' ? C.jalaliMonthAdd(t.jy, t.jm, -1) : t;
     const r = C.jalaliMonthRange(month.jy, month.jm);
@@ -7419,7 +7455,7 @@ const App = {
   },
   /* گزینه‌های ماه مالی داخل dropdown بازه آماده */
   buildFiscalOptions() {
-    const months = this.fiscalMonths || [];
+    const months = this.fiscalOptions();
     const group = $('#gFiscalGroup'), all = $('#gFiscalAll');
     if (!group || !all) return;
     const options = window.QCFiscal ? window.QCFiscal.presetOptions(months, C.formatJalali(C.todayJalali())) : [];
@@ -7439,10 +7475,11 @@ const App = {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(this.rangeStorageKey())); } catch (e) {}
     const presetKnown = (p) => !window.QCFiscal || !window.QCFiscal.isFiscalPreset(p) ||
-      !!(window.QCFiscal.presetRange(this.fiscalMonths, p, C.formatJalali(C.todayJalali())));
+      !!(window.QCFiscal.presetRange(this.fiscalOptions(), p, C.formatJalali(C.todayJalali())));
     if (saved && !presetKnown(saved.preset)) saved = null;
     if (saved && !window.QCReports.validateRange(saved)) {
-      this.dateRange = { from: saved.from ? C.formatJalali(C.parseDate(saved.from)) : '',
+      this.dateRange = window.QCFiscal && window.QCFiscal.isFiscalPreset(saved.preset)
+        ? this.presetRange(saved.preset) : { from: saved.from ? C.formatJalali(C.parseDate(saved.from)) : '',
         to: saved.to ? C.formatJalali(C.parseDate(saved.to)) : '', preset: saved.preset || 'custom' };
     } else this.dateRange = this.presetRange(this.state.settings.defaultPreset || 'cur');
     this._rangeReady = true;
@@ -7462,7 +7499,7 @@ const App = {
     $('#gRangeState').textContent = 'اعمال‌شده';
     /* نام ماه مالی در یادداشت بازه تا معلوم باشد کدام «بازه‌ی آماده» فعال است (بند ۲) */
     const fiscalName = window.QCFiscal && r.from && window.QCFiscal.isFiscalPreset(r.preset)
-      ? window.QCFiscal.labelFor(this.fiscalMonths, r.from) : '';
+      ? ((window.QCFiscal.presetOptions(this.fiscalOptions()).find(o => o.value === r.preset) || {}).label || '') : '';
     $('#gRangeNote').textContent = (fiscalName ? 'ماه مالی «' + fiscalName + '» · ' : '') +
       this.dateRangeLabel() + ' · مبنا: تاریخ بررسی فرم؛ اطلاعات کارشناسان و عملیات بک‌اپ/پاک‌سازی مستقل‌اند.';
   },
@@ -11727,6 +11764,21 @@ async function render(root) {
     </div>
   </div>
 
+  <div class="card" style="margin-bottom:16px"><div class="card-head"><div><h3>هماهنگ‌سازی نام کارشناسان</h3><div class="sub">نام‌های شناخته‌نشده در بازه انتخابی را با تأیید خود به کارشناس صحیح متصل کنید.</div></div></div>
+    <div class="card-pad" style="display:grid;gap:10px"><div id="unmatchedNames"></div>
+      <label>نام موجود در فایل <input class="input" id="syncName" placeholder="مثلاً سبا یاری"></label>
+      <label>کارشناس مقصد <select class="input" id="syncAgent"></select></label>
+      <button class="btn brand" id="syncSave">ثبت نام مستعار و هماهنگ‌سازی</button>
+      <label>نام مستعار ثبت‌شده برای مقصد <select class="input" id="syncExisting"><option value="">انتخاب نام مستعار</option></select></label><button class="btn soft" id="syncRemove">حذف اتصال انتخاب‌شده</button>
+      <small>این اتصال بدون حذف فایل‌ها در گزارش‌ها و ورودهای بعدی اعمال می‌شود. حذف اتصال نام‌های استانداردشده هنگام ورود قبلی را بازنمی‌گرداند؛ برای برگشت کامل ممکن است ورود مجدد فایل لازم شود. اگر هر دو نام قبلاً کارشناس مستقل ثبت شده‌اند، برای جلوگیری از ادغام اشتباه ابتدا تداخل را در مدیریت کارشناسان بررسی کنید.</small>
+    </div></div>
+  <div class="card" style="margin-bottom:16px"><div class="card-head"><div><h3>ویرایش ماه مالی</h3><div class="sub">بازه پیش‌فرض از روز ۱۹ ماه قبل تا روز ۱۹ ماه نام‌گذاری‌شده است.</div></div></div>
+    <div class="card-pad" style="display:grid;gap:10px"><label>ماه مالی <select class="input" id="fiscalEdit"></select></label>
+    <label>از تاریخ <input class="input" id="fiscalFrom" dir="ltr" placeholder="1405/08/19"></label>
+    <label>تا تاریخ <input class="input" id="fiscalTo" dir="ltr" placeholder="1405/09/19"></label>
+    <button class="btn brand" id="fiscalSave">ذخیره بازه ماه مالی</button>
+    <small>هر دو روز ابتدا و انتها حساب می‌شوند؛ بنابراین روز ۱۹ بین دو دوره متوالی مشترک است. تغییر بازه داده‌ها را حذف نمی‌کند. خلاصه موقعیتی باید برای بازه جدید دوباره ثبت شود.</small></div></div>
+
   <!-- بک‌اپ و بازیابی -->
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));margin-bottom:16px">
     <div class="card">
@@ -11798,6 +11850,58 @@ async function render(root) {
   </div>
   `;
 
+  function fillFiscal() {
+    const select = $('#fiscalEdit',root), old = select.value;
+    select.innerHTML = (App.fiscalOptions() || []).slice().reverse().map(m => `<option value="${esc(m.id)}">${esc(m.name)} — ${esc(m.from)} تا ${esc(m.to)}</option>`).join('');
+    if (old && [...select.options].some(o => o.value === old)) select.value = old;
+    else { const cur = window.QCFiscal.currentMonth(App.fiscalOptions()); if (cur) select.value = cur.id; }
+    const month = (App.fiscalOptions() || []).find(m => m.id === select.value);
+    $('#fiscalFrom',root).value = month ? month.from : ''; $('#fiscalTo',root).value = month ? month.to : '';
+  }
+  $('#fiscalEdit',root).addEventListener('change', fillFiscal);
+  $('#fiscalSave',root).addEventListener('click', async () => {
+    const id = $('#fiscalEdit',root).value, selected = (App.fiscalOptions() || []).find(m => m.id === id);
+    const from = $('#fiscalFrom',root).value.trim(), to = $('#fiscalTo',root).value.trim();
+    const err = window.QCReports.validateRange({from,to});
+    if (!selected || !from || !to || err) { toast.error(err || 'هر دو تاریخ ماه مالی الزامی است'); return; }
+    try {
+      const stored = await api.get('/api/fiscal-months');
+      const months = (stored.months || []).filter(m => m.id !== id).concat([{...selected,from,to}]);
+      await api.put('/api/fiscal-months', {months}); await App.boot(); fillFiscal();
+      if (window.QCFiscal.isFiscalPreset(App.dateRange.preset)) await App.setDateRange(App.presetRange(App.dateRange.preset));
+      toast.success('بازه ماه مالی ذخیره شد'); await loadStatus();
+    } catch (e) { toast.error(e.message); }
+  });
+  let syncAgents = [];
+  function fillAliases() {
+    const a = syncAgents.find(a => String(a.id) === $('#syncAgent',root).value);
+    $('#syncExisting',root).innerHTML = '<option value="">انتخاب نام مستعار</option>' + ((a && a.aliases) || []).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  }
+  $('#syncAgent',root).addEventListener('change', fillAliases);
+  $('#syncRemove',root).addEventListener('click', async () => {
+    const id = $('#syncAgent',root).value, name = $('#syncExisting',root).value;
+    if (!id || !name) { toast.error('کارشناس و نام مستعار را انتخاب کنید'); return; }
+    if (!window.confirm('اتصال «' + name + '» حذف شود؟ داده‌ها پاک نمی‌شوند.')) return;
+    try {
+      const agents = await api.get('/api/agents'), a = agents.find(x => String(x.id) === id);
+      if (!a) throw new Error('کارشناس یافت نشد');
+      await api.put('/api/agents/' + id, {aliases:(a.aliases || []).filter(n => n !== name)});
+      await App.boot(); await loadStatus(); toast.success('اتصال حذف شد');
+    } catch (e) { toast.error(e.message); }
+  });
+  $('#syncSave',root).addEventListener('click', async () => {
+    const name = $('#syncName',root).value.trim(), id = $('#syncAgent',root).value;
+    if (!name || !id) { toast.error('نام فایل و کارشناس مقصد را انتخاب کنید'); return; }
+    try {
+      const agents = await api.get('/api/agents'), agent = agents.find(a => String(a.id) === id);
+      if (!agent) throw new Error('کارشناس مقصد پیدا نشد');
+      if (!window.confirm('آیا «' + name + '» همان «' + agent.name + '» است؟ این اتصال روی گزارش‌ها و فایل‌های بعدی اثر می‌گذارد.')) return;
+      await api.put('/api/agents/' + id, {aliases: (agent.aliases || []).concat(name)});
+      $('#syncName',root).value = ''; await App.boot(); await loadStatus(); toast.success('نام مستعار ثبت شد');
+    } catch (e) { toast.error(e.message); }
+  });
+  fillFiscal();
+
   /* ------- وضعیت کلی داده‌ها ------- */
   const grid = $('#statusGrid', root), teamTable = $('#statusTeams', root);
   let statusId = 0;
@@ -11827,6 +11931,13 @@ async function render(root) {
         <tbody>${cm.byTeam.map((t) => `<tr><td><span class="tag-team">${esc(t.team)}</span></td>
           <td>${fa(t.ticketCount)}</td><td>${fa(t.socialCount)}</td><td>${fa(t.callCount)}</td><td><b>${fa(t.totalCount)}</b></td></tr>`).join('')}</tbody></table>`;
       $('#statusDiagnostics',root).innerHTML = diagnosticsHTML(cm.diagnostics);
+      const missing = cm.unmatchedNames || [];
+      $('#unmatchedNames',root).innerHTML = missing.length ? '<b>نام‌های نیازمند بررسی:</b> ' + missing.map(x => `<button type="button" class="btn soft sm" data-sync-name="${esc(x.name)}">${esc(x.name)} (${fa(x.count)} · ${esc(x.sources.join('، '))})</button>`).join(' ') : 'نام ناشناخته‌ای در داده‌های بازه انتخاب‌شده یافت نشد.';
+      $('#unmatchedNames',root).querySelectorAll('[data-sync-name]').forEach(el => el.addEventListener('click', () => { $('#syncName',root).value = el.dataset.syncName; }));
+      const selected = $('#syncAgent',root).value;
+      syncAgents = b.agents || [];
+      $('#syncAgent',root).innerHTML = '<option value="">انتخاب کارشناس</option>' + (b.agents||[]).map(a => `<option value="${esc(a.id)}">${esc(a.name)} — ${esc(a.team)}</option>`).join('');
+      $('#syncAgent',root).value = selected; fillAliases();
       const undated = cm.undated.tickets + cm.undated.socials + cm.undated.calls;
       $('#statusUndated').innerHTML = undated ? `<div class="note" style="margin:12px 0 0"><i class="fa-solid fa-circle-info"></i>
         ${fa(undated)} رکورد بدون تاریخ بررسی معتبر در سامانه وجود دارد (تیکت: ${fa(cm.undated.tickets)}، سوشال: ${fa(cm.undated.socials)}، تماس: ${fa(cm.undated.calls)}).

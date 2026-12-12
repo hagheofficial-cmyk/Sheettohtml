@@ -74,6 +74,21 @@ async function render(root) {
     </div>
   </div>
 
+  <div class="card" style="margin-bottom:16px"><div class="card-head"><div><h3>هماهنگ‌سازی نام کارشناسان</h3><div class="sub">نام‌های شناخته‌نشده در بازه انتخابی را با تأیید خود به کارشناس صحیح متصل کنید.</div></div></div>
+    <div class="card-pad" style="display:grid;gap:10px"><div id="unmatchedNames"></div>
+      <label>نام موجود در فایل <input class="input" id="syncName" placeholder="مثلاً سبا یاری"></label>
+      <label>کارشناس مقصد <select class="input" id="syncAgent"></select></label>
+      <button class="btn brand" id="syncSave">ثبت نام مستعار و هماهنگ‌سازی</button>
+      <label>نام مستعار ثبت‌شده برای مقصد <select class="input" id="syncExisting"><option value="">انتخاب نام مستعار</option></select></label><button class="btn soft" id="syncRemove">حذف اتصال انتخاب‌شده</button>
+      <small>این اتصال بدون حذف فایل‌ها در گزارش‌ها و ورودهای بعدی اعمال می‌شود. حذف اتصال نام‌های استانداردشده هنگام ورود قبلی را بازنمی‌گرداند؛ برای برگشت کامل ممکن است ورود مجدد فایل لازم شود. اگر هر دو نام قبلاً کارشناس مستقل ثبت شده‌اند، برای جلوگیری از ادغام اشتباه ابتدا تداخل را در مدیریت کارشناسان بررسی کنید.</small>
+    </div></div>
+  <div class="card" style="margin-bottom:16px"><div class="card-head"><div><h3>ویرایش ماه مالی</h3><div class="sub">بازه پیش‌فرض از روز ۱۹ ماه قبل تا روز ۱۹ ماه نام‌گذاری‌شده است.</div></div></div>
+    <div class="card-pad" style="display:grid;gap:10px"><label>ماه مالی <select class="input" id="fiscalEdit"></select></label>
+    <label>از تاریخ <input class="input" id="fiscalFrom" dir="ltr" placeholder="1405/08/19"></label>
+    <label>تا تاریخ <input class="input" id="fiscalTo" dir="ltr" placeholder="1405/09/19"></label>
+    <button class="btn brand" id="fiscalSave">ذخیره بازه ماه مالی</button>
+    <small>هر دو روز ابتدا و انتها حساب می‌شوند؛ بنابراین روز ۱۹ بین دو دوره متوالی مشترک است. تغییر بازه داده‌ها را حذف نمی‌کند. خلاصه موقعیتی باید برای بازه جدید دوباره ثبت شود.</small></div></div>
+
   <!-- بک‌اپ و بازیابی -->
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));margin-bottom:16px">
     <div class="card">
@@ -145,6 +160,58 @@ async function render(root) {
   </div>
   `;
 
+  function fillFiscal() {
+    const select = $('#fiscalEdit',root), old = select.value;
+    select.innerHTML = (App.fiscalOptions() || []).slice().reverse().map(m => `<option value="${esc(m.id)}">${esc(m.name)} — ${esc(m.from)} تا ${esc(m.to)}</option>`).join('');
+    if (old && [...select.options].some(o => o.value === old)) select.value = old;
+    else { const cur = window.QCFiscal.currentMonth(App.fiscalOptions()); if (cur) select.value = cur.id; }
+    const month = (App.fiscalOptions() || []).find(m => m.id === select.value);
+    $('#fiscalFrom',root).value = month ? month.from : ''; $('#fiscalTo',root).value = month ? month.to : '';
+  }
+  $('#fiscalEdit',root).addEventListener('change', fillFiscal);
+  $('#fiscalSave',root).addEventListener('click', async () => {
+    const id = $('#fiscalEdit',root).value, selected = (App.fiscalOptions() || []).find(m => m.id === id);
+    const from = $('#fiscalFrom',root).value.trim(), to = $('#fiscalTo',root).value.trim();
+    const err = window.QCReports.validateRange({from,to});
+    if (!selected || !from || !to || err) { toast.error(err || 'هر دو تاریخ ماه مالی الزامی است'); return; }
+    try {
+      const stored = await api.get('/api/fiscal-months');
+      const months = (stored.months || []).filter(m => m.id !== id).concat([{...selected,from,to}]);
+      await api.put('/api/fiscal-months', {months}); await App.boot(); fillFiscal();
+      if (window.QCFiscal.isFiscalPreset(App.dateRange.preset)) await App.setDateRange(App.presetRange(App.dateRange.preset));
+      toast.success('بازه ماه مالی ذخیره شد'); await loadStatus();
+    } catch (e) { toast.error(e.message); }
+  });
+  let syncAgents = [];
+  function fillAliases() {
+    const a = syncAgents.find(a => String(a.id) === $('#syncAgent',root).value);
+    $('#syncExisting',root).innerHTML = '<option value="">انتخاب نام مستعار</option>' + ((a && a.aliases) || []).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  }
+  $('#syncAgent',root).addEventListener('change', fillAliases);
+  $('#syncRemove',root).addEventListener('click', async () => {
+    const id = $('#syncAgent',root).value, name = $('#syncExisting',root).value;
+    if (!id || !name) { toast.error('کارشناس و نام مستعار را انتخاب کنید'); return; }
+    if (!window.confirm('اتصال «' + name + '» حذف شود؟ داده‌ها پاک نمی‌شوند.')) return;
+    try {
+      const agents = await api.get('/api/agents'), a = agents.find(x => String(x.id) === id);
+      if (!a) throw new Error('کارشناس یافت نشد');
+      await api.put('/api/agents/' + id, {aliases:(a.aliases || []).filter(n => n !== name)});
+      await App.boot(); await loadStatus(); toast.success('اتصال حذف شد');
+    } catch (e) { toast.error(e.message); }
+  });
+  $('#syncSave',root).addEventListener('click', async () => {
+    const name = $('#syncName',root).value.trim(), id = $('#syncAgent',root).value;
+    if (!name || !id) { toast.error('نام فایل و کارشناس مقصد را انتخاب کنید'); return; }
+    try {
+      const agents = await api.get('/api/agents'), agent = agents.find(a => String(a.id) === id);
+      if (!agent) throw new Error('کارشناس مقصد پیدا نشد');
+      if (!window.confirm('آیا «' + name + '» همان «' + agent.name + '» است؟ این اتصال روی گزارش‌ها و فایل‌های بعدی اثر می‌گذارد.')) return;
+      await api.put('/api/agents/' + id, {aliases: (agent.aliases || []).concat(name)});
+      $('#syncName',root).value = ''; await App.boot(); await loadStatus(); toast.success('نام مستعار ثبت شد');
+    } catch (e) { toast.error(e.message); }
+  });
+  fillFiscal();
+
   /* ------- وضعیت کلی داده‌ها ------- */
   const grid = $('#statusGrid', root), teamTable = $('#statusTeams', root);
   let statusId = 0;
@@ -174,6 +241,13 @@ async function render(root) {
         <tbody>${cm.byTeam.map((t) => `<tr><td><span class="tag-team">${esc(t.team)}</span></td>
           <td>${fa(t.ticketCount)}</td><td>${fa(t.socialCount)}</td><td>${fa(t.callCount)}</td><td><b>${fa(t.totalCount)}</b></td></tr>`).join('')}</tbody></table>`;
       $('#statusDiagnostics',root).innerHTML = diagnosticsHTML(cm.diagnostics);
+      const missing = cm.unmatchedNames || [];
+      $('#unmatchedNames',root).innerHTML = missing.length ? '<b>نام‌های نیازمند بررسی:</b> ' + missing.map(x => `<button type="button" class="btn soft sm" data-sync-name="${esc(x.name)}">${esc(x.name)} (${fa(x.count)} · ${esc(x.sources.join('، '))})</button>`).join(' ') : 'نام ناشناخته‌ای در داده‌های بازه انتخاب‌شده یافت نشد.';
+      $('#unmatchedNames',root).querySelectorAll('[data-sync-name]').forEach(el => el.addEventListener('click', () => { $('#syncName',root).value = el.dataset.syncName; }));
+      const selected = $('#syncAgent',root).value;
+      syncAgents = b.agents || [];
+      $('#syncAgent',root).innerHTML = '<option value="">انتخاب کارشناس</option>' + (b.agents||[]).map(a => `<option value="${esc(a.id)}">${esc(a.name)} — ${esc(a.team)}</option>`).join('');
+      $('#syncAgent',root).value = selected; fillAliases();
       const undated = cm.undated.tickets + cm.undated.socials + cm.undated.calls;
       $('#statusUndated').innerHTML = undated ? `<div class="note" style="margin:12px 0 0"><i class="fa-solid fa-circle-info"></i>
         ${fa(undated)} رکورد بدون تاریخ بررسی معتبر در سامانه وجود دارد (تیکت: ${fa(cm.undated.tickets)}، سوشال: ${fa(cm.undated.socials)}، تماس: ${fa(cm.undated.calls)}).

@@ -1156,6 +1156,7 @@ async function dispatchApi(req, res, pathname, query, body, session) {
       for (const m of clean) {
         if (!m.name) return bad(res, 'نام ماه مالی الزامی است');
         if (!C.parseDate(m.from) || !C.parseDate(m.to)) return bad(res, 'تاریخ «' + m.name + '» نامعتبر است');
+        if (C.jalaliCmp(C.parseDate(m.from), C.parseDate(m.to)) > 0) return bad(res, 'بازه ماه مالی وارونه است');
       }
       db.fiscalMonths = Fiscal.normalizeMonths(clean);
       saveStore();

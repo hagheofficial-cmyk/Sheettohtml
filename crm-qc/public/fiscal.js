@@ -49,6 +49,23 @@ function normalizeMonths(rows) {
   return out;
 }
 
+/* دوره پیش‌فرض نام ماه پایان را دارد؛ هر دو روز ۱۹ام شامل می‌شوند. */
+function withDefaults(rows, today) {
+  const now = C.parseDate(today || C.todayJalali());
+  if (!now) return normalizeMonths(rows);
+  const overrides = normalizeMonths(rows), defaults = [];
+  for (let year = now.jy - 3; year <= now.jy + 2; year++) {
+    for (let month = 1; month <= 12; month++) {
+      const prev = C.jalaliMonthAdd(year, month, -1);
+      const id = 'auto-' + year + '-' + ('0' + month).slice(-2);
+      defaults.push({ id, name: C.jalaliMonthLabel(year, month),
+        from: C.formatJalali({jy:prev.jy,jm:prev.jm,jd:19}), to:C.formatJalali({jy:year,jm:month,jd:19}), note:'' });
+    }
+  }
+  const keys = new Set(overrides.map(m => m.id));
+  return normalizeMonths(defaults.filter(m => !keys.has(m.id)).concat(overrides));
+}
+
 function monthById(months, id) {
   return (months || []).find((m) => m.id === text(id)) || null;
 }
@@ -61,7 +78,8 @@ function monthOfDate(months, date) {
 
 function currentIndex(months, today) {
   const list = months || [];
-  const hit = monthOfDate(list, today);
+  const t0 = C.parseDate(today || C.todayJalali());
+  const hit = list.slice().reverse().find(m => t0 && C.jalaliInRange(t0, C.parseDate(m.from), C.parseDate(m.to)));
   if (hit) return list.indexOf(hit);
   const t = C.parseDate(today || C.todayJalali());
   let idx = -1;
@@ -206,7 +224,7 @@ function monthlySummary(db, opts) {
 }
 
 return {
-  monthOf: monthOf, normalizeMonths: normalizeMonths, monthById: monthById, monthOfDate: monthOfDate,
+  monthOf: monthOf, normalizeMonths: normalizeMonths, withDefaults: withDefaults, monthById: monthById, monthOfDate: monthOfDate,
   currentMonth: currentMonth, previousMonth: previousMonth, currentIndex: currentIndex,
   presetRange: presetRange, presetOptions: presetOptions, isFiscalPreset: isFiscalPreset,
   labelFor: labelFor, monthlySummary: monthlySummary

@@ -702,6 +702,7 @@ function fiscalRoute(method, id, body) {
     clean.forEach((m) => {
       if (!m.name) bad('نام ماه مالی الزامی است');
       if (!C.parseDate(m.from) || !C.parseDate(m.to)) bad('تاریخ «' + m.name + '» نامعتبر است');
+      if (C.jalaliCmp(C.parseDate(m.from), C.parseDate(m.to)) > 0) bad('بازه ماه مالی وارونه است');
     });
     db.fiscalMonths = F.normalizeMonths(clean); saveDb();
     return { ok: true, months: clone(db.fiscalMonths) };

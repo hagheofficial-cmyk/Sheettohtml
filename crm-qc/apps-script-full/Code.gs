@@ -1583,6 +1583,20 @@ return {
     return {
       tickets: T.length, socials: S.length, calls: Ph.length,
       diagnostics: P.importDiagnostics(Ph, data.agents || []),
+      unmatchedNames: (function () {
+        var names = new Map();
+        function add(name, source) {
+          name = P.normName(name); if (!name || P.resolveExpert(data.agents || [], name).agent) return;
+          var key = P.nameKey(name), item = names.get(key) || { name: name, count: 0, sources: [] };
+          item.count++; if (!item.sources.includes(source)) item.sources.push(source); names.set(key, item);
+        }
+        Ph.forEach(r => add(r.expertName, 'تماس'));
+        T.forEach(r => add(r.agentName, 'تیکت'));
+        S.forEach(r => add(r.agentName, 'پیام‌رسان'));
+        ((data.callImport || {}).situationalFiles || []).filter(f => (!q.from || f.from === q.from) && (!q.to || f.to === q.to))
+          .forEach(f => (f.entries || []).forEach(e => add(e.name, 'خلاصه موقعیتی')));
+        return Array.from(names.values()).sort((a,b) => a.name.localeCompare(b.name, 'fa'));
+      })(),
       byForm: { tele: Ph.filter(function (r) { return r.formType === 'tele'; }).length,
         account: Ph.filter(function (r) { return r.formType === 'account'; }).length,
         mlm: Ph.filter(function (r) { return r.formType === 'mlm'; }).length },
@@ -1657,12 +1671,14 @@ function save(db, body, id) {
     subgroup: body.subgroup === undefined && old ? old.subgroup : text(body.subgroup),
     active: body.active === undefined ? (old ? old.active !== false : true) : !!body.active,
     /* کارشناس(های) QC مسئول ریت‌کردن این کارشناس — ستون qcAgents تب Agents */
-    qcAgents: body.qcAgents === undefined ? nameList(old ? old.qcAgents : []) : nameList(body.qcAgents)
+    qcAgents: body.qcAgents === undefined ? nameList(old ? old.qcAgents : []) : nameList(body.qcAgents),
+    aliases: body.aliases === undefined ? nameList(old ? old.aliases : []) : nameList(body.aliases)
   });
   if (!Array.isArray(row.qcAgents)) row.qcAgents = [];
   if (!row.name || !row.team) fail('نام و تیم الزامی است');
   const same = db.agents.filter(a => !old || a.id !== old.id);
-  if (same.some(a => [a.name].concat(a.aliases || []).some(n => P.nameKey(n) === P.nameKey(row.name)))) fail('کارشناسی با این نام وجود دارد');
+  row.aliases = (row.aliases || []).filter(n => P.nameKey(n) !== P.nameKey(row.name));
+  if ([row.name].concat(row.aliases).some(name => same.some(a => [a.name].concat(a.aliases || []).some(n => P.nameKey(n) === P.nameKey(name))))) fail('این نام یا نام مستعار متعلق به کارشناس دیگری است؛ ابتدا تداخل را در مدیریت کارشناسان بررسی کنید');
   if (row.ext != null && same.some(a => a.ext != null && extension(a.ext) === row.ext)) fail('این شماره داخلی تکراری است');
   const knownTeam = db.agents.find(a => P.teamKey(a.team) === P.teamKey(row.team));
   if (knownTeam) row.team = knownTeam.team;
@@ -3010,6 +3026,23 @@ function normalizeMonths(rows) {
   return out;
 }
 
+/* دوره پیش‌فرض نام ماه پایان را دارد؛ هر دو روز ۱۹ام شامل می‌شوند. */
+function withDefaults(rows, today) {
+  const now = C.parseDate(today || C.todayJalali());
+  if (!now) return normalizeMonths(rows);
+  const overrides = normalizeMonths(rows), defaults = [];
+  for (let year = now.jy - 3; year <= now.jy + 2; year++) {
+    for (let month = 1; month <= 12; month++) {
+      const prev = C.jalaliMonthAdd(year, month, -1);
+      const id = 'auto-' + year + '-' + ('0' + month).slice(-2);
+      defaults.push({ id, name: C.jalaliMonthLabel(year, month),
+        from: C.formatJalali({jy:prev.jy,jm:prev.jm,jd:19}), to:C.formatJalali({jy:year,jm:month,jd:19}), note:'' });
+    }
+  }
+  const keys = new Set(overrides.map(m => m.id));
+  return normalizeMonths(defaults.filter(m => !keys.has(m.id)).concat(overrides));
+}
+
 function monthById(months, id) {
   return (months || []).find((m) => m.id === text(id)) || null;
 }
@@ -3022,7 +3055,8 @@ function monthOfDate(months, date) {
 
 function currentIndex(months, today) {
   const list = months || [];
-  const hit = monthOfDate(list, today);
+  const t0 = C.parseDate(today || C.todayJalali());
+  const hit = list.slice().reverse().find(m => t0 && C.jalaliInRange(t0, C.parseDate(m.from), C.parseDate(m.to)));
   if (hit) return list.indexOf(hit);
   const t = C.parseDate(today || C.todayJalali());
   let idx = -1;
@@ -3167,7 +3201,7 @@ function monthlySummary(db, opts) {
 }
 
 return {
-  monthOf: monthOf, normalizeMonths: normalizeMonths, monthById: monthById, monthOfDate: monthOfDate,
+  monthOf: monthOf, normalizeMonths: normalizeMonths, withDefaults: withDefaults, monthById: monthById, monthOfDate: monthOfDate,
   currentMonth: currentMonth, previousMonth: previousMonth, currentIndex: currentIndex,
   presetRange: presetRange, presetOptions: presetOptions, isFiscalPreset: isFiscalPreset,
   labelFor: labelFor, monthlySummary: monthlySummary
@@ -4013,6 +4047,7 @@ function fiscalRoute(method, id, body) {
     clean.forEach((m) => {
       if (!m.name) bad('نام ماه مالی الزامی است');
       if (!C.parseDate(m.from) || !C.parseDate(m.to)) bad('تاریخ «' + m.name + '» نامعتبر است');
+      if (C.jalaliCmp(C.parseDate(m.from), C.parseDate(m.to)) > 0) bad('بازه ماه مالی وارونه است');
     });
     db.fiscalMonths = F.normalizeMonths(clean); saveDb();
     return { ok: true, months: clone(db.fiscalMonths) };

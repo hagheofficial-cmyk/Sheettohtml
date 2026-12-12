@@ -49,12 +49,14 @@ function save(db, body, id) {
     subgroup: body.subgroup === undefined && old ? old.subgroup : text(body.subgroup),
     active: body.active === undefined ? (old ? old.active !== false : true) : !!body.active,
     /* کارشناس(های) QC مسئول ریت‌کردن این کارشناس — ستون qcAgents تب Agents */
-    qcAgents: body.qcAgents === undefined ? nameList(old ? old.qcAgents : []) : nameList(body.qcAgents)
+    qcAgents: body.qcAgents === undefined ? nameList(old ? old.qcAgents : []) : nameList(body.qcAgents),
+    aliases: body.aliases === undefined ? nameList(old ? old.aliases : []) : nameList(body.aliases)
   });
   if (!Array.isArray(row.qcAgents)) row.qcAgents = [];
   if (!row.name || !row.team) fail('نام و تیم الزامی است');
   const same = db.agents.filter(a => !old || a.id !== old.id);
-  if (same.some(a => [a.name].concat(a.aliases || []).some(n => P.nameKey(n) === P.nameKey(row.name)))) fail('کارشناسی با این نام وجود دارد');
+  row.aliases = (row.aliases || []).filter(n => P.nameKey(n) !== P.nameKey(row.name));
+  if ([row.name].concat(row.aliases).some(name => same.some(a => [a.name].concat(a.aliases || []).some(n => P.nameKey(n) === P.nameKey(name))))) fail('این نام یا نام مستعار متعلق به کارشناس دیگری است؛ ابتدا تداخل را در مدیریت کارشناسان بررسی کنید');
   if (row.ext != null && same.some(a => a.ext != null && extension(a.ext) === row.ext)) fail('این شماره داخلی تکراری است');
   const knownTeam = db.agents.find(a => P.teamKey(a.team) === P.teamKey(row.team));
   if (knownTeam) row.team = knownTeam.team;

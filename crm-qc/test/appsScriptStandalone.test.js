@@ -965,3 +965,26 @@ test('Apps Script receives all six Azar workbooks and persists independent categ
   assert.equal(context.crmqcApi('GET','/api/calls',{}).data.count,1506);
   assert.equal(context.crmqcApi('GET','/api/calls',{}).data.meta.situationalFiles.length,2);
 });
+
+test('Apps Script saves a confirmed name alias and fiscal override across sheet reload', () => {
+  const {context} = createAppsScriptContext(); context.setupStandaloneApp_(); useTestAdmin(context);
+  const agent = context.crmqcApi('POST','/api/agents',{name:'صبا یاری آزمایشی',team:'tele',ext:778899}).data;
+  const from='1405/08/19', to='1405/09/19';
+  const rows=[{tele_expert_name:'سبا یاری آزمایشی',form_created_date:'1405/09/05',score:80}];
+  assert.equal(context.crmqcApi('POST','/api/calls/files',{files:[{name:'qc_tele_test.xlsx',rows}],mode:'append'}).status,200);
+  const before=context.crmqcApi('GET','/api/data/status?from='+from+'&to='+to,{}).data;
+  assert.ok(Array.from(before.unmatchedNames).some(x=>x.name==='سبا یاری آزمایشی'));
+  assert.equal(context.crmqcApi('PUT','/api/agents/'+agent.id,{aliases:['سبا یاری آزمایشی']}).status,200);
+  const months=[{id:'auto-1405-09',name:'آذر ۱۴۰۵',from,to}];
+  assert.equal(context.crmqcApi('PUT','/api/fiscal-months',{months}).status,200);
+  context.invalidateTabCache_();
+  const saved=context.crmqcApi('GET','/api/agents',{}).data.find(x=>x.id===agent.id);
+  assert.ok(Array.from(saved.aliases).includes('سبا یاری آزمایشی'));
+  assert.equal(context.crmqcApi('GET','/api/fiscal-months',{}).data.months[0].from,from);
+  const after=context.crmqcApi('GET','/api/data/status?from='+from+'&to='+to,{}).data;
+  assert.ok(!Array.from(after.unmatchedNames).some(x=>x.name==='سبا یاری آزمایشی'));
+  const prof=context.crmqcApi('GET','/api/portfolio?ident='+encodeURIComponent(agent.name)+'&from='+from+'&to='+to,{}).data;
+  assert.equal(prof.calls.count,1); assert.equal(prof.calls.avgScore,80);
+  const other=context.crmqcApi('POST','/api/agents',{name:'نام مستقل آزمایشی',team:'tele',ext:778898}).data;
+  assert.equal(context.crmqcApi('PUT','/api/agents/'+agent.id,{aliases:[other.name]}).status,400);
+});

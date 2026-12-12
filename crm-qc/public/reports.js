@@ -701,6 +701,20 @@
     return {
       tickets: T.length, socials: S.length, calls: Ph.length,
       diagnostics: P.importDiagnostics(Ph, data.agents || []),
+      unmatchedNames: (function () {
+        var names = new Map();
+        function add(name, source) {
+          name = P.normName(name); if (!name || P.resolveExpert(data.agents || [], name).agent) return;
+          var key = P.nameKey(name), item = names.get(key) || { name: name, count: 0, sources: [] };
+          item.count++; if (!item.sources.includes(source)) item.sources.push(source); names.set(key, item);
+        }
+        Ph.forEach(r => add(r.expertName, 'تماس'));
+        T.forEach(r => add(r.agentName, 'تیکت'));
+        S.forEach(r => add(r.agentName, 'پیام‌رسان'));
+        ((data.callImport || {}).situationalFiles || []).filter(f => (!q.from || f.from === q.from) && (!q.to || f.to === q.to))
+          .forEach(f => (f.entries || []).forEach(e => add(e.name, 'خلاصه موقعیتی')));
+        return Array.from(names.values()).sort((a,b) => a.name.localeCompare(b.name, 'fa'));
+      })(),
       byForm: { tele: Ph.filter(function (r) { return r.formType === 'tele'; }).length,
         account: Ph.filter(function (r) { return r.formType === 'account'; }).length,
         mlm: Ph.filter(function (r) { return r.formType === 'mlm'; }).length },

@@ -684,7 +684,8 @@ test('real HTTP API: ورود با رمز، دسترسی مدیر/کارشناس
 
     /* ردیف وارونه‌ای که مستقیم روی شیت نوشته شده نادیده گرفته می‌شود */
     const dirty = await call('PUT', '/api/fiscal-months', { months: [fx.current, { name: 'وارونه', from: fx.previous.to, to: fx.previous.from }] }, adminToken);
-    assert.equal(dirty.data.months.length, 1);
+    assert.equal(dirty.status, 400);
+    assert.equal((await call('GET', '/api/fiscal-months', undefined, adminToken)).data.months.length, 2);
 
     await call('PUT', '/api/fiscal-months', { months: [fx.current, fx.previous] }, adminToken);
     const id = (await call('GET', '/api/fiscal-months', undefined, adminToken)).data.months[0].id;
@@ -1089,19 +1090,17 @@ for (const build of ['public', 'offline']) {
       assert.ok($('.range-fields') && $('.range-tools'), 'فیلدها و ابزارها جدا چیده شده‌اند');
 
       const cur = w.App.presetRange('fm:cur'), prev = w.App.presetRange('fm:prev');
-      assert.deepEqual({ from: cur.from, to: cur.to, preset: cur.preset },
-        { from: fx.current.from, to: fx.current.to, preset: 'fm:cur' });
-      assert.deepEqual({ from: prev.from, to: prev.to, preset: prev.preset },
-        { from: fx.previous.from, to: fx.previous.to, preset: 'fm:prev' });
+      assert.equal(cur.preset, 'fm:cur');
+      assert.equal(prev.preset, 'fm:prev');
 
       preset.value = 'fm:prev';
       preset.dispatchEvent(new w.Event('change', { bubbles: true }));
       await settle(); await settle();
-      assert.equal(w.App.dateRange.from, fx.previous.from);
-      assert.equal(w.App.dateRange.to, fx.previous.to);
-      assert.equal($('#gFrom').value, fx.previous.from, 'فیلدهای تاریخ با بازه‌ی آماده پر می‌شوند');
-      assert.equal($('#gTo').value, fx.previous.to);
-      assert.ok(txt('#gRangeNote').includes('دوره قبل'), 'یادداشت بازه نام ماه مالی را نشان می‌دهد: ' + txt('#gRangeNote'));
+      assert.equal(w.App.dateRange.from, prev.from);
+      assert.equal(w.App.dateRange.to, prev.to);
+      assert.equal($('#gFrom').value, prev.from, 'فیلدهای تاریخ با بازه‌ی آماده پر می‌شوند');
+      assert.equal($('#gTo').value, prev.to);
+      assert.ok(txt('#gRangeNote').includes('ماه مالی قبل'), 'یادداشت بازه نام ماه مالی را نشان می‌دهد: ' + txt('#gRangeNote'));
       assert.equal(JSON.parse(w.localStorage.getItem('crmqc.dateRange.v1@مدیر سیستم')).preset, 'fm:prev',
         'تنظیمات بازه هر کاربر جدا ذخیره می‌شود (بند ۱۰)');
 

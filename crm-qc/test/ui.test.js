@@ -267,3 +267,23 @@ test('portfolio explains an empty result for the current range and offers all da
   assert.equal(body.textContent.includes('هیچ ریتی برای این کارشناس'), false);
   assert.ok(body.querySelectorAll('#pCallHistory tbody tr.profile-call-row').length > 0, 'با «همه تاریخ‌ها» تماس‌ها می‌آیند');
 });
+
+test('data center links an unmatched name and edits a fiscal month', async t => {
+  const data=fixture();
+  data.callFeedbacks.push({expertName:'سبا یاری',reviewDate:'1405/09/05',formType:'tele',score:80,elements:{}});
+  const {w,dom}=browser('public',data); t.after(()=>dom.window.close()); w.confirm=()=>true;
+  await w.App.boot(); w.App.bindDateRangeUI(); await go(w,'data'); await settle();
+  const $=s=>w.document.querySelector(s);
+  assert.ok($('#unmatchedNames').textContent.includes('سبا یاری'));
+  $('#unmatchedNames [data-sync-name]').click(); $('#syncAgent').value='1'; $('#syncSave').click();
+  await settle(); await settle(); await settle();
+  const agents=await w.LocalApi.get('/api/agents');
+  assert.ok(agents.find(a=>a.id===1).aliases.includes('سبا یاری'));
+  assert.ok(!$('#unmatchedNames').textContent.includes('سبا یاری'));
+  $('#fiscalEdit').value='auto-1405-09'; $('#fiscalEdit').dispatchEvent(new w.Event('change'));
+  assert.equal($('#fiscalFrom').value,'1405/08/19'); assert.equal($('#fiscalTo').value,'1405/09/19');
+  $('#fiscalFrom').value='1405/08/20'; $('#fiscalSave').click();
+  await settle(); await settle(); await settle();
+  assert.equal((await w.LocalApi.get('/api/fiscal-months')).months.find(m=>m.id==='auto-1405-09').from,'1405/08/20');
+  assert.equal(w.App.presetRange('fm:auto-1405-09').from,'1405/08/20');
+});

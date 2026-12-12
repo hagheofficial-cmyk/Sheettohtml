@@ -834,12 +834,13 @@ const App = {
     const r = this.dateRange;
     return r.from || r.to ? 'از ' + fa(r.from || 'ابتدا') + ' تا ' + fa(r.to || 'انتها') : 'همه تاریخ‌ها';
   },
+  fiscalOptions() { return window.QCFiscal ? window.QCFiscal.withDefaults(this.fiscalMonths) : this.fiscalMonths; },
   presetRange(preset) {
     if (preset === 'all') return { from: '', to: '', preset };
     const t = C.todayJalali(), today = C.formatJalali(t);
     if (preset === 'today') return { from: today, to: today, preset };
     /* بازه‌های ماه مالی از تب Fiscal_Months شیت خوانده می‌شوند (بند ۲) */
-    const fiscal = window.QCFiscal ? window.QCFiscal.presetRange(this.fiscalMonths, preset, today) : null;
+    const fiscal = window.QCFiscal ? window.QCFiscal.presetRange(this.fiscalOptions(), preset, today) : null;
     if (fiscal) return fiscal;
     const month = preset === 'prev' ? C.jalaliMonthAdd(t.jy, t.jm, -1) : t;
     const r = C.jalaliMonthRange(month.jy, month.jm);
@@ -847,7 +848,7 @@ const App = {
   },
   /* گزینه‌های ماه مالی داخل dropdown بازه آماده */
   buildFiscalOptions() {
-    const months = this.fiscalMonths || [];
+    const months = this.fiscalOptions();
     const group = $('#gFiscalGroup'), all = $('#gFiscalAll');
     if (!group || !all) return;
     const options = window.QCFiscal ? window.QCFiscal.presetOptions(months, C.formatJalali(C.todayJalali())) : [];
@@ -867,10 +868,11 @@ const App = {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(this.rangeStorageKey())); } catch (e) {}
     const presetKnown = (p) => !window.QCFiscal || !window.QCFiscal.isFiscalPreset(p) ||
-      !!(window.QCFiscal.presetRange(this.fiscalMonths, p, C.formatJalali(C.todayJalali())));
+      !!(window.QCFiscal.presetRange(this.fiscalOptions(), p, C.formatJalali(C.todayJalali())));
     if (saved && !presetKnown(saved.preset)) saved = null;
     if (saved && !window.QCReports.validateRange(saved)) {
-      this.dateRange = { from: saved.from ? C.formatJalali(C.parseDate(saved.from)) : '',
+      this.dateRange = window.QCFiscal && window.QCFiscal.isFiscalPreset(saved.preset)
+        ? this.presetRange(saved.preset) : { from: saved.from ? C.formatJalali(C.parseDate(saved.from)) : '',
         to: saved.to ? C.formatJalali(C.parseDate(saved.to)) : '', preset: saved.preset || 'custom' };
     } else this.dateRange = this.presetRange(this.state.settings.defaultPreset || 'cur');
     this._rangeReady = true;
@@ -890,7 +892,7 @@ const App = {
     $('#gRangeState').textContent = 'اعمال‌شده';
     /* نام ماه مالی در یادداشت بازه تا معلوم باشد کدام «بازه‌ی آماده» فعال است (بند ۲) */
     const fiscalName = window.QCFiscal && r.from && window.QCFiscal.isFiscalPreset(r.preset)
-      ? window.QCFiscal.labelFor(this.fiscalMonths, r.from) : '';
+      ? ((window.QCFiscal.presetOptions(this.fiscalOptions()).find(o => o.value === r.preset) || {}).label || '') : '';
     $('#gRangeNote').textContent = (fiscalName ? 'ماه مالی «' + fiscalName + '» · ' : '') +
       this.dateRangeLabel() + ' · مبنا: تاریخ بررسی فرم؛ اطلاعات کارشناسان و عملیات بک‌اپ/پاک‌سازی مستقل‌اند.';
   },
