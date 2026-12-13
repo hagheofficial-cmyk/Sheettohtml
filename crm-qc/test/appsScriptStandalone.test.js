@@ -1084,3 +1084,24 @@ test('Azar Rahimi calls retain all 20 correct dates after sheet persistence', ()
   assert.ok(matched.some(r=>r.reviewDate==='1405/09/15'));
   assert.ok(matched.some(r=>r.reviewDate==='1405/08/21'));
 });
+
+test('Azar Shida call evaluations survive Apps Script upload and appear in fiscal profiles', () => {
+  const XLSX=require('xlsx');
+  const dir=path.join(__dirname,'..','..','Azar Data');
+  const file=fs.readdirSync(dir).find(f=>f.startsWith('qc_tele_new'));
+  const book=XLSX.readFile(path.join(dir,file));
+  const rows=XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]]);
+  const {context,spreadsheet}=createAppsScriptContext(); context.setupStandaloneApp_(); useTestAdmin(context);
+  spreadsheet.getSheetByName('Calls').simulateDateCoercion=true;
+  const result=context.crmqcApi('POST','/api/calls/files',{files:[{name:file,rows}],mode:'append'});
+  assert.equal(result.data.results[0].count,895);
+  context.invalidateTabCache_();
+  const data=context.crmqcApi('GET','/api/read-model',{}).data;
+  const filtered=data.callFeedbacks.filter(r=>r.qcAgent.includes('شیدا') && context.window.QCReports.inRange(r.reviewDate,'1405/08/19','1405/09/19'));
+  assert.equal(filtered.length,85);
+  const profile=context.crmqcApi('GET','/api/portfolio?ident='+encodeURIComponent('الهه رحیمی')+'&from=1405/08/19&to=1405/09/19',{});
+  assert.equal(profile.status,200,JSON.stringify(profile.data));
+  assert.equal(profile.data.calls.rows.length,20);
+  const shida=Array.from(profile.data.calls.rows).filter(r=>r.qcAgent.includes('شیدا'));
+  assert.deepEqual(shida.map(r=>r.score).sort((a,b)=>a-b),[90,90,100,100]);
+});
