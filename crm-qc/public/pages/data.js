@@ -44,6 +44,7 @@ async function render(root) {
       <div id="statusUndated"></div><div id="statusDiagnostics"></div>
     </div>
     <div class="table-wrap" id="statusTeams"></div>
+    <div class="card-pad" id="statusFiles"></div>
   </div>
 
   <!-- آپلود اکسل ریت تماس -->
@@ -237,9 +238,14 @@ async function render(root) {
           <span>اکانت <b>${fa(callCounts.account || 0)}</b></span>
           <span>MLM <b>${fa(callCounts.mlm || 0)}</b></span>
         </div>` : '');
-      teamTable.innerHTML = `<table class="tbl"><thead><tr><th>تیم</th><th>تعداد ریت تیکت</th><th>تعداد ریت سوشال</th><th>تعداد ریت تماس</th><th>مجموع داده</th></tr></thead>
-        <tbody>${cm.byTeam.map((t) => `<tr><td><span class="tag-team">${esc(t.team)}</span></td>
-          <td>${fa(t.ticketCount)}</td><td>${fa(t.socialCount)}</td><td>${fa(t.callCount)}</td><td><b>${fa(t.totalCount)}</b></td></tr>`).join('')}</tbody></table>`;
+      const teamMonths = cm.byTeamMonth || [];
+      teamTable.innerHTML = `<div class="note">شمارش بر اساس تاریخ بررسی و بازه انتخابی است؛ روز ۱۹ در دو ماه مالی متوالی مشترک است. اعداد جدول ماه‌ها لزوماً قابل جمع با هم نیستند.</div><table class="tbl"><thead><tr><th>تیم</th><th>تعداد ریت تیکت</th><th>تعداد ریت سوشال</th><th>تعداد ریت تماس</th><th>مجموع ریت‌ها</th><th>ماه مالی</th><th>خلاصه موقعیتی (کارشناس)</th></tr></thead>
+        <tbody>${teamMonths.map((t) => `<tr><td><span class="tag-team">${esc(t.team)}</span></td>
+          <td>${fa(t.ticketCount)}</td><td>${fa(t.socialCount)}</td><td>${fa(t.callCount)}</td><td><b>${fa(t.totalCount)}</b></td><td>${esc(t.month)}${t.from && t.to ? `<div class="cell-sub" dir="ltr">${fa(t.from)} — ${fa(t.to)}</div>` : ''}</td><td>${fa(t.situationalCount || 0)}</td></tr>`).join('') || '<tr><td colspan="7">داده‌ای در بازه انتخابی وجود ندارد.</td></tr>'}</tbody></table>`;
+      const sourceTypes = {ticket:'تیکت',social:'پیام‌رسان / سوشال',call:'ریت المان ثابت تماس',situational:'خلاصه المان موقعیتی'};
+      const files = cm.sourceFiles || [];
+      $('#statusFiles',root).innerHTML = `<h4>فایل‌های داده شناسایی‌شده در بازه</h4><div class="sub">فقط فایل‌هایی که رکورد یا خلاصه ذخیره‌شده در بازه دارند؛ رکوردهای بدون نام منبع در این فهرست نمی‌آیند.</div>` +
+        (files.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>نام فایل</th><th>نوع داده</th><th>تیم / فرم</th><th>ماه مالی</th><th>تعداد در بازه</th></tr></thead><tbody>${files.map(f => `<tr><td dir="ltr">${esc(f.name)}</td><td>${esc(sourceTypes[f.type] || f.type)}</td><td>${esc(QCParse.displayTeam(f.team))}</td><td>${esc((f.months || []).join('، ') || '—')}</td><td>${fa(f.count)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="note">فایل منبع ثبت‌شده‌ای برای این بازه پیدا نشد.</div>');
       $('#statusDiagnostics',root).innerHTML = diagnosticsHTML(cm.diagnostics);
       const missing = cm.unmatchedNames || [];
       $('#unmatchedNames',root).innerHTML = missing.length ? '<b>نام‌های نیازمند بررسی:</b> ' + missing.map(x => `<button type="button" class="btn soft sm" data-sync-name="${esc(x.name)}">${esc(x.name)} (${fa(x.count)} · ${esc(x.sources.join('، '))})</button>`).join(' ') : 'نام ناشناخته‌ای در داده‌های بازه انتخاب‌شده یافت نشد.';
@@ -299,7 +305,10 @@ async function render(root) {
         if (kind === 'social') rows = rows.filter(r => r['نام کارشناس'] && String(r['وضعیت ارزیابی'] || '').trim() === 'معتبر');
         if (kind === 'ticket') rows = rows.filter(r => r['نام کارشناس']);
         if (!rows.length) { errs.push(f.name + ' (خالی)'); continue; }
-        payload.push({ name: f.name, rows, kind });
+        const parsedSummary = !kind && QCParse.parseSituationalSummary(rows);
+        const detected = kind || (parsedSummary ? 'situational' : (QCParse.formTypeOfFileName(f.name) || QCParse.sniffFormType(rows, App.state.settings.callCriteria)));
+        const labels = {ticket:'تیکت',social:'پیام‌رسان / سوشال',situational:'خلاصه المان موقعیتی',tele:'ریت المان ثابت تماس — Telesales',account:'ریت المان ثابت تماس — اکانت',mlm:'ریت المان ثابت تماس — MLM'};
+        payload.push({ name: f.name, rows, kind, previewType:labels[detected] || 'نوع نامشخص (نیاز به بررسی)' });
       } catch (e) { errs.push(f.name + ' (' + e.message + ')'); }
     }
     if (!payload.length) {
@@ -308,19 +317,19 @@ async function render(root) {
       return;
     }
     if(!root.isConnected)return;
-    const mode = await UI.confirmImport('ورود اکسل ریت', payload.map(f=>f.name+' — '+f.rows.length+' ردیف').join(' | '), 'فایل خلاصه موقعیتی برای بازه انتخاب‌شده در بالای صفحه ذخیره می‌شود. در حالت جایگزینی، فقط ردیف‌های فایل هم‌نام جایگزین می‌شوند؛ سایر منابع محفوظ‌اند.');
+    const mode = await UI.confirmImport('ورود اکسل ریت', payload.map(f=>f.name+' — '+f.previewType+' — '+f.rows.length+' ردیف').join(' | '), 'فایل خلاصه موقعیتی برای بازه انتخاب‌شده در بالای صفحه ذخیره می‌شود. در حالت جایگزینی، فقط ردیف‌های فایل هم‌نام جایگزین می‌شوند؛ سایر منابع محفوظ‌اند.');
     if(!mode){resEl.innerHTML='ورود فایل لغو شد؛ داده‌ای تغییر نکرد.';return;}
     try {
       const r = await api.post('/api/calls/files', { files: payload, mode, team: $('#importTeam',root).value, summaryRange: App.dateRange });
       if(!root.isConnected)return;
       const okF = (r.results || []).filter((x) => x.ok);
       const badF = (r.results || []).filter((x) => !x.ok);
-      const formFa = { tele: 'Telesales', account: 'اکانت', mlm: 'MLM', situational:'خلاصه موقعیتی', ticket:'تیکت', social:'پیام‌رسان' };
+      const formFa = { tele: 'ریت المان ثابت تماس — Telesales', account: 'ریت المان ثابت تماس — اکانت', mlm: 'ریت المان ثابت تماس — MLM', situational:'خلاصه المان موقعیتی', ticket:'تیکت', social:'پیام‌رسان / سوشال' };
       resEl.style.background = okF.length ? 'rgba(52,211,153,.08)' : 'rgba(248,113,113,.08)'; resEl.style.color = okF.length ? '#34d399' : '#f87171';
       resEl.innerHTML = okF.length ? `<i class="fa-solid fa-circle-check"></i> آپلود موفق: ` +
         okF.map((x) => `${esc(x.name)} → ${fa(x.count)} ردیف ${formFa[x.type] || x.type}`).join(' | ') : 'هیچ فایلی وارد نشد.';
       if (badF.length || errs.length) {
-        resEl.innerHTML += `<div style="margin-top:7px;color:#fbbf24;font-size:11px"><i class="fa-solid fa-triangle-exclamation"></i> نادیده‌گرفته: ${esc([...badF.map((x) => x.name+' ('+(x.reason||'نامعتبر')+')'), ...errs].join('، '))}</div>`;
+        resEl.innerHTML += `<div style="margin-top:7px;color:#fbbf24;font-size:11px"><i class="fa-solid fa-triangle-exclamation"></i> نادیده‌گرفته: ${esc([...badF.map((x) => x.name+' — '+((payload.find(f=>f.name===x.name)||{}).previewType || 'نوع نامشخص')+' ('+(x.reason||'نامعتبر')+')'), ...errs].join('، '))}</div>`;
       }
       const added=okF.reduce((n,x)=>n+(x.changes?x.changes.added:x.count),0), duplicates=okF.reduce((n,x)=>n+(x.changes?x.changes.duplicates:0),0);
       if (okF.length) toast.success(fa(added)+' ردیف وارد شد؛ '+fa(duplicates)+' ردیف تکراری دوباره شمرده نشد');
@@ -361,7 +370,7 @@ async function render(root) {
         fl.innerHTML = `<div style="color:var(--muted);text-align:center;padding:8px 0"><i class="fa-solid fa-inbox"></i> هنوز فایلی سیستم نیست</div>`;
         return;
       }
-      const formFa = { tele: 'Telesales', account: 'اکانت', mlm: 'MLM', situational:'خلاصه موقعیتی', ticket:'تیکت', social:'پیام‌رسان' };
+      const formFa = { tele: 'ریت المان ثابت تماس — Telesales', account: 'ریت المان ثابت تماس — اکانت', mlm: 'ریت المان ثابت تماس — MLM', situational:'خلاصه المان موقعیتی', ticket:'تیکت', social:'پیام‌رسان / سوشال' };
       fl.innerHTML = `<div style="border-top:1px solid var(--line-soft);padding-top:10px;margin-top:10px">
         <div style="font-size:12px;color:var(--muted);margin-bottom:7px">فایل‌های منبع (تعداد ردیف کل فایل، مستقل از بازه‌ی گزارش):</div>
         <table class="tbl" style="font-size:12px;margin:0">

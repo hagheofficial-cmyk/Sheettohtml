@@ -765,7 +765,7 @@ test('Apps Script bundle: پرونده کارشناس و پاپ‌آپ کارش�
   assert.ok(body, 'پاپ‌آپ پرونده باز شد');
   assert.ok(body.innerHTML.length > 4000, 'پاپ‌آپ خالی نیست');
   assert.ok(body.textContent.includes(target.name));
-  assert.ok(body.textContent.includes('المان‌های ثابت تماس') && body.textContent.includes('وزن ۴۵٪'), 'خلاصه‌ی نمره‌ها در پاپ‌آپ هست');
+  assert.ok(body.textContent.includes('المان‌های ثابت تماس') && body.textContent.includes('وزن پایه ۴۵٪'), 'خلاصه‌ی نمره‌ها در پاپ‌آپ هست');
 });
 
 test('anonymous web app fails closed and does not expose sheet or legacy report settings', () => {
@@ -932,7 +932,9 @@ test('Apps Script: Azar calls, period summary and ticket/social survive sheet re
   assert.equal(prof.data.situationalRows[0].leadPhone,'09120000001');
   assert.equal(prof.data.situationalRows[0].values[0].value,0);
   const mismatch = context.crmqcApi('GET','/api/portfolio?ident='+encodeURIComponent(name)+'&from=1405/09/02&to='+to,{});
-  assert.equal(mismatch.data.finalScore,null);
+  assert.equal(mismatch.data.finalScore,60);
+  assert.equal(mismatch.data.finalComponents.situational,null);
+  assert.ok(mismatch.data.situationalIssue.includes('بازه'));
   const reimport = context.crmqcApi('POST','/api/calls/files',{files,mode:'append',summaryRange:{from,to}});
   assert.ok(reimport.data.results.filter(r=>r.type==='ticket'||r.type==='social').every(r=>r.changes.duplicates===1));
 });
@@ -964,6 +966,11 @@ test('Apps Script receives all six Azar workbooks and persists independent categ
   assert.equal(snapshot.data.undated.calls,0);
   assert.equal(context.crmqcApi('GET','/api/calls',{}).data.count,1506);
   assert.equal(context.crmqcApi('GET','/api/calls',{}).data.meta.situationalFiles.length,2);
+  const inventory = context.crmqcApi('GET','/api/data/status',{}).data.sourceFiles;
+  assert.ok(inventory.some(f => f.type === 'ticket' && f.name === files[4].name));
+  assert.ok(inventory.some(f => f.type === 'social' && f.name === files[5].name));
+  assert.ok(inventory.some(f => f.type === 'call' && f.name === files[0].name));
+  assert.ok(inventory.some(f => f.type === 'situational' && f.name === files[2].name));
 });
 
 test('Apps Script saves a confirmed name alias and fiscal override across sheet reload', () => {

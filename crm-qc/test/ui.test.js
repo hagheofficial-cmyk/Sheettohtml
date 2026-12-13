@@ -111,7 +111,7 @@ for (const build of ['public', 'offline']) {
       assert.equal(alpha.children[8].textContent.includes('سوشال'), false); // SLA failure is not a redline.
       const unrated = $$('#pAll tbody tr').find((node) => node.dataset.name === 'کارشناس بدون ریت');
       assert.equal(unrated.lastElementChild.textContent, '—');
-      assert.equal(unrated.children[9].textContent, 'ناقص');
+      assert.equal(unrated.children[9].textContent, '—');
       pickMulti(w, 'تیم کارشناس', ['Tele Sales']); await settle();
       assert.equal($$('#pAll tbody tr').length, 2);
       $$('#pAll tbody tr').find((node) => node.dataset.name === 'کارشناس بدون ریت').click();
@@ -126,7 +126,7 @@ for (const build of ['public', 'offline']) {
       await go(w, 'data');
       assert.equal($$('#statusTeams tbody tr').length, 2);
       const tele = $$('#statusTeams tbody tr').find((row) => row.firstElementChild.textContent === 'Tele Sales');
-      assert.deepEqual([...tele.children].map((cell) => cell.textContent), ['Tele Sales', '۱', '۲', '۴', '۷']);
+      assert.deepEqual([...tele.children].slice(0,5).map((cell) => cell.textContent), ['Tele Sales', '۱', '۲', '۴', '۷']);
       assert.ok(text('#statusGrid').includes('۵')); assert.equal(text('#statusGrid').includes('۹۹۹'), false);
       assert.ok(text('#statusUndated').includes('۱ رکورد'));
       await w.App.setDateRange({ from: '1405/06/21', to: '1405/06/21' });

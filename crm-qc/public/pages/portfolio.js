@@ -146,7 +146,7 @@ async function render(root, arg) {
               <td>${fa(r.socialCount || 0)}</td><td>${r.socialAvg === '' ? '—' : scorePill(r.socialAvg)}</td>
               <td>${fa(r.callCount || 0)}</td><td>${r.callAvg === '' ? '—' : scorePill(r.callAvg)}</td>
               <td>${redlinesCell(r)}</td>
-              <td>${r.finalScore == null ? 'ناقص' : scorePill(r.finalScore)}</td>
+              <td>${r.finalScore == null ? '—' : scorePill(r.finalScore)}</td>
               <td>${r.avgScore === '' ? '—' : scorePill(r.avgScore)}</td>
             </tr>`).join('')}</tbody>
           </table>
@@ -467,7 +467,7 @@ async function render(root, arg) {
         <div class="spacer"></div>
         <span class="badge ${grade.cls} sc-grade">${grade.label}${overall === '' ? '' : ' · ' + fa(overall)}</span>
       </div>
-      <div class="card-pad" style="font-size:12px;line-height:2">${[['تماس',d.finalComponents.call],['موقعیتی',d.finalComponents.situational],['تیکت',d.finalComponents.ticket],['پیام‌رسان',d.finalComponents.social]].map(([label,value]) => `${label}: ${value === '' || value == null ? 'فاقد داده' : fa(value) + '٪'}`).join(' | ')}${d.finalScore == null ? ' — نمره نهایی تا تکمیل همه اجزا و انتخاب بازه دقیق محاسبه نمی‌شود.' : ''}</div>
+      <div class="card-pad" style="font-size:12px;line-height:2">${[['تماس',d.finalComponents.call],['موقعیتی',d.finalComponents.situational],['تیکت',d.finalComponents.ticket],['پیام‌رسان',d.finalComponents.social]].map(([label,value]) => `${label}: ${value === '' || value == null ? 'فاقد داده' : fa(value) + '٪'}`).join(' | ')}${d.finalScore == null ? ' — هیچ نمره معتبری وجود ندارد.' : ' — وزن اجزای بدون نمره به نسبت وزن اصلی بین اجزای موجود توزیع می‌شود.'}${d.situationalIssue ? ' هشدار موقعیتی: ' + esc(d.situationalIssue) + '؛ در صورت وجود داده فایل و بازه را بررسی کنید.' : ''}</div>
       <div class="sc-grid">
         ${col('fa-thumbs-up', 'نقاط قوت', goods, 'good')}
         ${col('fa-triangle-exclamation', 'نقاط ضعف', bads, 'bad')}
@@ -546,7 +546,7 @@ async function render(root, arg) {
       </div>
 
       <div class="profile-summary profile-score-summary">
-        ${[['نمره کل',d.finalScore,'نمره وزنی از ۱۰۰'],['المان‌های ثابت تماس',d.finalComponents.call,'وزن ۴۵٪'],['المان‌های موقعیتی تماس',d.finalComponents.situational,'وزن ۲۵٪'],['نمره تیکت',d.finalComponents.ticket,'وزن ۱۵٪'],['نمره پیام‌رسان',d.finalComponents.social,'وزن ۱۵٪']].map(([label,value,weight]) => `<div class="summary-block"><small>${esc(label)}</small><strong>${value === '' || value == null ? 'ناقص' : fa(value)}</strong><small>${weight}</small></div>`).join('')}
+        ${[['نمره کل',d.finalScore,'نمره وزنی از ۱۰۰',null],['المان‌های ثابت تماس',d.finalComponents.call,'وزن پایه ۴۵٪','call'],['المان‌های موقعیتی تماس',d.finalComponents.situational,'وزن پایه ۲۵٪','situational'],['نمره تیکت',d.finalComponents.ticket,'وزن پایه ۱۵٪','ticket'],['نمره پیام‌رسان',d.finalComponents.social,'وزن پایه ۱۵٪','social']].map(([label,value,weight,key]) => `<div class="summary-block"><small>${esc(label)}</small><strong>${value === '' || value == null ? '—' : fa(value)}</strong><small>${weight}${key && d.finalWeights && d.finalWeights[key] != null ? ' · وزن اعمال‌شده ' + fa(d.finalWeights[key]) + '٪' : ''}</small></div>`).join('')}
       </div>
 
       ${(T.count + S.count + Ph.count) === 0 ? `<div class="card" style="margin-bottom:16px;border-color:rgba(251,191,36,.35)">

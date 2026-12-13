@@ -1141,16 +1141,24 @@ return {
     var from = q.from && C.parseDate(q.from) ? C.formatJalali(C.parseDate(q.from)) : '';
     var to = q.to && C.parseDate(q.to) ? C.formatJalali(C.parseDate(q.to)) : '';
     var forms = ['tele','account','mlm'].filter(function (t) { return Ph.some(function (row) { return row.formType === t; }); });
-    var files = ((data.callImport || {}).situationalFiles || []).filter(function (f) { return from && to && f.from === from && f.to === to && forms.length === 1 && f.team === forms[0]; });
+    var person = P.resolveExpert(data.agents || [], name).agent;
+    var preferredForm = forms.length === 1 ? forms[0] : forms.length === 0 && person ? P.teamForm(person.team) : null;
+    var files = ((data.callImport || {}).situationalFiles || []).filter(function (f) { return from && to && f.from === from && f.to === to && preferredForm && f.team === preferredForm; });
     var entries = files.length === 1 ? (files[0].entries || []).filter(function (entry) {
       var resolved = P.resolveExpert(data.agents || [], entry.name);
       return !resolved.ambiguous && (resolved.agent ? resolved.agent.name === name : P.nameKey(entry.name) === P.nameKey(name));
     }) : [];
     var situational = entries.length === 1 ? C.normalizeScore(entries[0].score) : null;
     var components = { call: avgScore(Ph), situational: situational, ticket: avgScore(T), social: avgScore(S) };
-    var finalScore = Object.values(components).every(function (value) { return value !== '' && value !== null && Number.isFinite(value); })
-      ? C.round2(components.call * .45 + components.situational * .25 + components.ticket * .15 + components.social * .15) : null;
-    return { files: files, entries: entries, components: components, finalScore: finalScore };
+    var weights = {call:45, situational:25, ticket:15, social:15};
+    var present = Object.keys(weights).filter(function (key) { var v = components[key]; return v !== '' && v !== null && Number.isFinite(v); });
+    var denominator = present.reduce(function (sum, key) { return sum + weights[key]; }, 0);
+    var finalScore = denominator ? C.round2(present.reduce(function (sum, key) { return sum + weights[key] * components[key]; }, 0) / denominator) : null;
+    var effectiveWeights = Object.fromEntries(Object.keys(weights).map(function (key) { return [key, present.includes(key) ? C.round2(weights[key] * 100 / denominator) : null]; }));
+    var situationalIssue = forms.length > 1 ? 'چند فرم تماس متفاوت است؛ خلاصه موقعیتی به‌صورت خودکار انتخاب نشده' :
+      !from || !to ? 'بازه دقیق خلاصه موقعیتی انتخاب نشده' : !preferredForm ? 'فرم موقعیتی کارشناس مشخص نیست' :
+      files.length !== 1 ? 'فایل خلاصه موقعیتی مطابق تیم و بازه انتخابی یافت نشد' : entries.length > 1 ? 'نام کارشناس در خلاصه موقعیتی تکراری یا مبهم است' : '';
+    return { files: files, entries: entries, components: components, effectiveWeights: effectiveWeights, situationalIssue: situationalIssue, finalScore: finalScore };
   }
 
   function combinedAgentReport(data, q) {
@@ -1352,7 +1360,7 @@ return {
     var presentSituation = new Set(situationalRows.flatMap(function (row) { return row.values.map(function (value) { return value.key; }); }));
     var missingSituational = entries.length === 1 && entries[0].counts ? files[0].elements.filter(function (key) { return entries[0].counts[key] > 0 && !presentSituation.has(key); }).map(function (key) { return P.NEW_CRITERIA[key] || key; }) : [];
     return {
-      agent: a, finalScore: finalScore, finalComponents: components, situationalRows: situationalRows, missingSituational: missingSituational,
+      agent: a, finalScore: finalScore, finalComponents: components, finalWeights: weighted.effectiveWeights, situationalIssue: weighted.situationalIssue, situationalRows: situationalRows, missingSituational: missingSituational,
       situationalSummaryMatched: entries.length === 1,
       scope: { from: q && q.from ? C.formatJalali(C.parseDate(q.from)) : '', to: q && q.to ? C.formatJalali(C.parseDate(q.to)) : '' },
       tickets: {
@@ -1571,7 +1579,7 @@ return {
     var meta = data.callImport || {};
     return { agents:data.agents || [], tickets:data.tickets || [], socials:data.socials || [],
       callFeedbacks:data.callFeedbacks || [], agentActions:data.agentActions || {}, reminders:data.reminders || [], actionTypes:data.actionTypes || null,
-      settings:{callCriteria:(data.settings || {}).callCriteria || null},
+      fiscalMonths:data.fiscalMonths || [], settings:{callCriteria:(data.settings || {}).callCriteria || null},
       callImport:{situationalFiles:meta.situationalFiles || [], storedActions:meta.storedActions || {}, voiceMeta:meta.voiceMeta || {}} };
   }
 
@@ -1589,8 +1597,59 @@ return {
     [[T, 'ticketCount'], [S, 'socialCount'], [Ph, 'callCount']].forEach(function (entry) {
       entry[0].forEach(function (r) { var team = ensure(rowTeam(data, r)); team[entry[1]]++; team.totalCount++; });
     });
+    // Generate the same named 19-to-19 periods as the global filter, including saved overrides.
+    var dates = T.concat(S, Ph).map(r => C.parseDate(r.reviewDate)).filter(Boolean);
+    var years = new Set(); dates.forEach(j => { years.add(j.jy); if (j.jm === 12) years.add(j.jy + 1); });
+    [q.from,q.to].forEach(v => { var j = C.parseDate(v); if (j) years.add(j.jy); });
+    var overrides = Array.isArray(data.fiscalMonths) ? data.fiscalMonths : [];
+    var overrideIds = new Set(overrides.map(m => m.id));
+    var periods = [];
+    years.forEach(year => { for (var month = 1; month <= 12; month++) {
+      var id = 'auto-' + year + '-' + ('0'+month).slice(-2);
+      if (overrideIds.has(id)) continue;
+      var prev = C.jalaliMonthAdd(year,month,-1);
+      periods.push({id:id,name:C.jalaliMonthLabel(year,month),from:C.formatJalali({jy:prev.jy,jm:prev.jm,jd:19}),to:C.formatJalali({jy:year,jm:month,jd:19})});
+    }});
+    periods = periods.concat(overrides.filter(m => C.parseDate(m.from) && C.parseDate(m.to) && C.jalaliCmp(C.parseDate(m.from),C.parseDate(m.to)) <= 0));
+    var from = q.from && C.parseDate(q.from) ? C.formatJalali(C.parseDate(q.from)) : '';
+    var to = q.to && C.parseDate(q.to) ? C.formatJalali(C.parseDate(q.to)) : '';
+    var exactPeriods = periods.filter(m => m.from === from && m.to === to);
+    if (exactPeriods.length) periods = exactPeriods;
+    function matching(date) { var j = C.parseDate(date); if (!j) return []; var key = C.formatJalali(j); return periods.filter(m => key >= m.from && key <= m.to); }
+    var groups = new Map(), sourceFiles = new Map();
+    function teamMonth(team, period) {
+      var key = JSON.stringify([team,period.id]);
+      if (!groups.has(key)) groups.set(key,{team:team,month:period.name,from:period.from,to:period.to,ticketCount:0,socialCount:0,callCount:0,situationalCount:0,totalCount:0});
+      return groups.get(key);
+    }
+    function addFile(row, type, team, names) {
+      var name = row.sourceFile; if (!name) return;
+      var key = JSON.stringify([name,type,team]);
+      if (!sourceFiles.has(key)) sourceFiles.set(key,{name:name,type:type,team:team,count:0,months:[]});
+      var entry = sourceFiles.get(key); entry.count++;
+      names.forEach(n => { if (!entry.months.includes(n)) entry.months.push(n); });
+    }
+    [[T,'ticketCount','ticket'],[S,'socialCount','social'],[Ph,'callCount','call']].forEach(entry => entry[0].forEach(row => {
+      var team = rowTeam(data,row) || 'بدون تیم', matches = matching(row.reviewDate);
+      if (!matches.length) matches = [{id:'undated', name:C.parseDate(row.reviewDate) ? 'خارج از دوره‌های تعریف‌شده' : 'بدون تاریخ',from:'',to:''}];
+      matches.forEach(period => { var g = teamMonth(team,period); g[entry[1]]++; g.totalCount++; });
+      addFile(row,entry[2],team,matches.map(m => m.name));
+    }));
+    ((data.callImport || {}).situationalFiles || []).forEach(f => {
+      if (!(f.entries || []).length || (from && f.from !== from) || (to && f.to !== to)) return;
+      var names = periods.filter(m => m.from === f.from && m.to === f.to).map(m=>m.name);
+      var matches = periods.filter(m => m.from === f.from && m.to === f.to);
+      if (!matches.length) matches = [{id:'summary-' + f.from + '-' + f.to, name:f.from + ' تا ' + f.to, from:f.from, to:f.to}];
+      (f.entries || []).forEach(entry => {
+        var team = rowTeam(data,{expertName:entry.name,formType:f.team,team:f.team}) || f.team || 'بدون تیم';
+        matches.forEach(m => { teamMonth(team,m).situationalCount++; });
+      });
+      var key = JSON.stringify([f.name,'situational',f.team]);
+      sourceFiles.set(key,{name:f.name || 'نام فایل ثبت نشده',type:'situational',team:f.team || 'بدون تیم',count:(f.entries || []).length,months:names.length ? names : [f.from + ' تا ' + f.to]});
+    });
+    var byTeamMonth = Array.from(groups.values()).sort((a,b) => a.team.localeCompare(b.team,'fa') || b.from.localeCompare(a.from));
     return {
-      tickets: T.length, socials: S.length, calls: Ph.length,
+      tickets: T.length, socials: S.length, calls: Ph.length, byTeamMonth: byTeamMonth, sourceFiles: Array.from(sourceFiles.values()),
       diagnostics: P.importDiagnostics(Ph, data.agents || []),
       unmatchedNames: (function () {
         var names = new Map();
