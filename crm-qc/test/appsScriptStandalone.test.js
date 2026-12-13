@@ -1024,3 +1024,17 @@ test('Apps Script manifest grants openById and trigger installation scopes', () 
   assert.ok(!manifest.oauthScopes.includes('https://www.googleapis.com/auth/spreadsheets.currentonly'));
   assert.equal(manifest.webapp.executeAs, 'USER_DEPLOYING');
 });
+
+test('Apps Script stores each undated summary in its explicitly selected fiscal period', () => {
+  const {context}=createAppsScriptContext(); context.setupStandaloneApp_(); useTestAdmin(context);
+  const name=context.crmqcApi('GET','/api/bootstrap',{}).data.agents[0].name;
+  const mk=(nameFile,score,from,to)=>({name:nameFile,summaryRange:{from,to},rows:[{account_expert_name:name,calc_situational_score:score}]});
+  const files=[mk('first.xlsx',60,'1405/08/19','1405/09/19'),mk('second.xlsx',80,'1405/09/19','1405/10/19')];
+  const result=context.crmqcApi('POST','/api/calls/files',{files,mode:'append',summaryRange:{from:'1405/01/01',to:'1405/01/31'}});
+  assert.ok(result.data.results.every(r=>r.ok),JSON.stringify(result.data));
+  context.invalidateTabCache_();
+  const state=context.crmqcApi('GET','/api/read-model',{}).data;
+  const saved=state.callImport.situationalFiles;
+  assert.ok(saved.some(f=>f.from==='1405/08/19' && f.to==='1405/09/19' && f.entries[0].score===60));
+  assert.ok(saved.some(f=>f.from==='1405/09/19' && f.to==='1405/10/19' && f.entries[0].score===80));
+});

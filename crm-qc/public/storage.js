@@ -446,7 +446,7 @@ function dispatch(method, url, body) {
         }
         const summary = QP && QP.parseSituationalSummary(rows);
         if (summary) {
-          try { QP.saveSituationalSummary(db, summary, fname, body.summaryRange); results.push({name:fname, ok:true, type:'situational', count:summary.entries.length, changes:{added:summary.entries.length, duplicates:0}}); }
+          try { QP.saveSituationalSummary(db, summary, fname, f.summaryRange || body.summaryRange); results.push({name:fname, ok:true, type:'situational', count:summary.entries.length, changes:{added:summary.entries.length, duplicates:0}}); }
           catch (error) { results.push({name:fname, ok:false, reason:error.message}); }
           continue;
         }

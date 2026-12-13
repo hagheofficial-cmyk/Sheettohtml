@@ -19,6 +19,24 @@ function fmtSize(n) {
   return (n / (1024 * 1024)).toFixed(2) + ' MB';
 }
 
+// A summary contains monthly scores, not dated individual evaluations.
+function chooseSummaryMonths(files) {
+  return new Promise(resolve => {
+    const months = App.fiscalOptions();
+    let settled = false;
+    const m = UI.modal(`${UI.modalHead('انتخاب ماه مالی فایل‌های خلاصه','fa-calendar-days')}
+      <div class="modal-body"><div class="note">فایل خلاصه تاریخ ندارد. برای هر فایل ماه مالی واقعی را انتخاب کنید؛ انتخاب، تاریخ ریت‌های خام را تغییر نمی‌دهد. ورود مجدد خلاصه همان تیم و دوره، خلاصه قبلی آن دوره را جایگزین می‌کند.</div>
+      ${files.map((file,i) => `<label class="field" style="display:block;margin-top:12px">${esc(file.name)}<select class="input summary-month" data-index="${i}"><option value="">ماه مالی را انتخاب کنید</option>${months.map((month,j)=>`<option value="${j}">${esc(month.name)} — ${esc(month.from)} تا ${esc(month.to)}</option>`).join('')}</select></label>`).join('')}
+      <div class="note" id="summaryMonthError" hidden>برای همه فایل‌های خلاصه ماه مالی انتخاب کنید.</div></div>
+      <div class="modal-foot"><button class="btn ghost" data-close>انصراف</button><button class="btn primary" id="summaryMonthConfirm">تأیید ماه مالی</button></div>`, {lg:true, onClose(){if(!settled) resolve(null);}});
+    $('#summaryMonthConfirm',m).addEventListener('click',()=>{
+      const selected = $$('.summary-month',m).map(select => select.value === '' ? null : months[Number(select.value)]);
+      if (selected.some(month => !month)) { $('#summaryMonthError',m).hidden = false; return; }
+      settled = true; m.close(); resolve(selected.map(month => ({from:month.from,to:month.to})));
+    });
+  });
+}
+
 async function render(root) {
   root.innerHTML = `
   <div class="page-head">
@@ -69,7 +87,7 @@ async function render(root) {
         <i class="fa-solid fa-circle-info"></i>
         <span><b>روش دوم (بدون آپلود):</b> فایل‌ها را مستقیم در پوشه‌ی <code style="direction:ltr">crm-qc/data/calls/</code> بگذار — سرور هر ۱۵ ثانیه خودکار جارو می‌کند.</span>
       </div>` : ''}
-      <div class="note" style="margin:0">برای به‌روزرسانی فایل هم‌نام، در پنجره تأیید «جایگزینی» را انتخاب کنید؛ افزودن، ردیف‌های قبلی را تغییر نمی‌دهد. برای فایل‌های score_calc، ابتدا بازه دقیق آن فایل را در فیلتر تاریخ بالای صفحه انتخاب کنید. فایل‌های ارزیابی تیکت و پیام‌رسان نیز از شیت Evaluations خوانده می‌شوند؛ ردیف بدون نام یا نمره معتبر و پیام‌رسان نامعتبر وارد نمی‌شود؛ ردیف بدون تاریخ بررسی در همه تاریخ‌ها حفظ و برای اصلاح علامت‌گذاری می‌شود.</div>
+      <div class="note" style="margin:0">برای به‌روزرسانی فایل هم‌نام، در پنجره تأیید «جایگزینی» را انتخاب کنید؛ افزودن، ردیف‌های قبلی را تغییر نمی‌دهد. برای هر فایل خلاصه score_calc بدون تاریخ، هنگام ورود ماه مالی واقعی آن را انتخاب کنید. فایل‌های ارزیابی تیکت و پیام‌رسان نیز از شیت Evaluations خوانده می‌شوند؛ ردیف بدون نام یا نمره معتبر و پیام‌رسان نامعتبر وارد نمی‌شود؛ ردیف بدون تاریخ بررسی در همه تاریخ‌ها حفظ و برای اصلاح علامت‌گذاری می‌شود.</div>
       <div class="field"><label>تیم مقصد برای نام‌های ثبت‌نشده (اختیاری)</label><select class="input" id="importTeam"><option value="">بر اساس مدیریت کارشناسان؛ بدون انتساب حدسی</option>${(App.state.teams||[]).map(team=>`<option value="${esc(team)}">${esc(QCParse.displayTeam(team))}</option>`).join('')}</select><small style="color:var(--muted)">فقط نام‌های ثبت‌نشده به این تیم منتسب می‌شوند؛ تیم کارشناسان شناخته‌شده از مدیریت خوانده می‌شود.</small></div>
       <div id="filesList" style="font-size:12px"></div>
     </div>
@@ -317,13 +335,17 @@ async function render(root) {
       return;
     }
     if(!root.isConnected)return;
-    const hasSummary = payload.some(f => f.previewType === 'خلاصه المان موقعیتی');
-    const summaryRange = {from:App.dateRange.from,to:App.dateRange.to};
-    const summaryWarning = hasSummary ? (' فایل score_calc تاریخ ردیفی ندارد؛ سیستم نمی‌تواند دوره واقعی آن را تشخیص دهد. دوره انتخاب‌شده: از ' + (summaryRange.from || 'نامشخص') + ' تا ' + (summaryRange.to || 'نامشخص') + '. فقط اگر فایل واقعاً متعلق به همین دوره است ادامه دهید.') : '';
-    const mode = await UI.confirmImport('ورود اکسل ریت', payload.map(f=>f.name+' — '+f.previewType+' — '+f.rows.length+' ردیف').join(' | ') + summaryWarning, 'در حالت جایگزینی، فقط ردیف‌های فایل هم‌نام جایگزین می‌شوند؛ سایر منابع محفوظ‌اند.');
+    const summaries = payload.filter(f => f.previewType === 'خلاصه المان موقعیتی');
+    if (summaries.length) {
+      const ranges = await chooseSummaryMonths(summaries);
+      if (!ranges || !root.isConnected) { resEl.innerHTML='ورود فایل لغو شد؛ داده‌ای تغییر نکرد.'; return; }
+      summaries.forEach((file,i) => { file.summaryRange = ranges[i]; });
+    }
+    const summaryWarning = summaries.length ? ' خلاصه‌های موقعیتی برای دوره‌های انتخاب‌شده ثبت می‌شوند و خلاصه قبلی همان تیم و دوره را جایگزین می‌کنند.' : '';
+    const mode = await UI.confirmImport('ورود اکسل ریت', payload.map(f=>f.name+' — '+f.previewType+' — '+f.rows.length+' ردیف'+(f.summaryRange ? ' — '+f.summaryRange.from+' تا '+f.summaryRange.to : '')).join(' | ') + summaryWarning, 'در حالت جایگزینی، فقط ردیف‌های فایل هم‌نام جایگزین می‌شوند؛ سایر منابع محفوظ‌اند.');
     if(!mode){resEl.innerHTML='ورود فایل لغو شد؛ داده‌ای تغییر نکرد.';return;}
     try {
-      const r = await api.post('/api/calls/files', { files: payload, mode, team: $('#importTeam',root).value, summaryRange });
+      const r = await api.post('/api/calls/files', { files: payload, mode, team: $('#importTeam',root).value });
       if(!root.isConnected)return;
       const okF = (r.results || []).filter((x) => x.ok);
       const badF = (r.results || []).filter((x) => !x.ok);

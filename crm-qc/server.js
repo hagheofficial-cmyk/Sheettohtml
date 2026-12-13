@@ -923,7 +923,7 @@ async function dispatchApi(req, res, pathname, query, body, session) {
         }
         const summary = P.parseSituationalSummary(rows);
         if (summary) {
-          try { P.saveSituationalSummary(db, summary, name, body.summaryRange); results.push({name, ok:true, type:'situational', count:summary.entries.length, changes:{added:summary.entries.length,duplicates:0}}); }
+          try { P.saveSituationalSummary(db, summary, name, f.summaryRange || body.summaryRange); results.push({name, ok:true, type:'situational', count:summary.entries.length, changes:{added:summary.entries.length,duplicates:0}}); }
           catch (error) { results.push({name, ok:false, reason:error.message}); }
           continue;
         }
