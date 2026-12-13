@@ -54,15 +54,16 @@ test('Scoped QC users only receive summaries for permitted experts', () => {
   assert.equal(scoped.callRaw,null);
 });
 
-test('Fiscal defaults are editable, inclusive 19-to-19, and roll over years', () => {
+test('Fiscal defaults are editable, inclusive 20-to-19, and roll over years', () => {
   const F=require('../shared/fiscal');
   const defaults=F.withDefaults([], '1405/09/10');
   const azar=defaults.find(m=>m.id==='auto-1405-09');
-  assert.equal(azar.from,'1405/08/19'); assert.equal(azar.to,'1405/09/19');
-  assert.equal(defaults.find(m=>m.id==='auto-1406-01').from,'1405/12/19');
-  const edited=F.withDefaults([{...azar,from:'1405/08/20'}], '1405/09/10');
-  assert.equal(edited.find(m=>m.id===azar.id).from,'1405/08/20');
-  assert.equal(F.currentMonth(defaults,'1405/09/19').id,'auto-1405-10');
+  assert.equal(azar.from,'1405/08/20'); assert.equal(azar.to,'1405/09/19');
+  assert.equal(defaults.find(m=>m.id==='auto-1406-01').from,'1405/12/20');
+  const edited=F.withDefaults([{...azar,from:'1405/08/21'}], '1405/09/10');
+  assert.equal(edited.find(m=>m.id===azar.id).from,'1405/08/21');
+  assert.equal(F.currentMonth(defaults,'1405/09/19').id,'auto-1405-09');
+  assert.equal(F.currentMonth(defaults,'1405/09/20').id,'auto-1405-10');
 });
 
 test('Azar call serial dates match independent Excel and Persian calendar conversions', () => {

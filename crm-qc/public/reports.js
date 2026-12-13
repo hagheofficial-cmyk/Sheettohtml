@@ -715,7 +715,7 @@
     [[T, 'ticketCount'], [S, 'socialCount'], [Ph, 'callCount']].forEach(function (entry) {
       entry[0].forEach(function (r) { var team = ensure(rowTeam(data, r)); team[entry[1]]++; team.totalCount++; });
     });
-    // Generate the same named 19-to-19 periods as the global filter, including saved overrides.
+    // Generate the same named 20-to-19 periods as the global filter, including saved overrides.
     var dates = T.concat(S, Ph).map(r => C.parseDate(r.reviewDate)).filter(Boolean);
     var years = new Set(); dates.forEach(j => { years.add(j.jy); if (j.jm === 12) years.add(j.jy + 1); });
     [q.from,q.to].forEach(v => { var j = C.parseDate(v); if (j) years.add(j.jy); });
@@ -726,7 +726,7 @@
       var id = 'auto-' + year + '-' + ('0'+month).slice(-2);
       if (overrideIds.has(id)) continue;
       var prev = C.jalaliMonthAdd(year,month,-1);
-      periods.push({id:id,name:C.jalaliMonthLabel(year,month),from:C.formatJalali({jy:prev.jy,jm:prev.jm,jd:19}),to:C.formatJalali({jy:year,jm:month,jd:19})});
+      periods.push({id:id,name:C.jalaliMonthLabel(year,month),from:C.formatJalali({jy:prev.jy,jm:prev.jm,jd:20}),to:C.formatJalali({jy:year,jm:month,jd:19})});
     }});
     periods = periods.concat(overrides.filter(m => C.parseDate(m.from) && C.parseDate(m.to) && C.jalaliCmp(C.parseDate(m.from),C.parseDate(m.to)) <= 0));
     var from = q.from && C.parseDate(q.from) ? C.formatJalali(C.parseDate(q.from)) : '';

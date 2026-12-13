@@ -104,12 +104,12 @@ async function render(root) {
       <label>نام مستعار ثبت‌شده برای مقصد <select class="input" id="syncExisting"><option value="">انتخاب نام مستعار</option></select></label><button class="btn soft" id="syncRemove">حذف اتصال انتخاب‌شده</button>
       <small>این اتصال بدون حذف فایل‌ها در گزارش‌ها و ورودهای بعدی اعمال می‌شود. حذف اتصال نام‌های استانداردشده هنگام ورود قبلی را بازنمی‌گرداند؛ برای برگشت کامل ممکن است ورود مجدد فایل لازم شود. اگر هر دو نام قبلاً کارشناس مستقل ثبت شده‌اند، برای جلوگیری از ادغام اشتباه ابتدا تداخل را در مدیریت کارشناسان بررسی کنید.</small>
     </div></div>
-  <div class="card" style="margin-bottom:16px"><div class="card-head"><div><h3>ویرایش ماه مالی</h3><div class="sub">بازه پیش‌فرض از روز ۱۹ ماه قبل تا روز ۱۹ ماه نام‌گذاری‌شده است.</div></div></div>
+  <div class="card" style="margin-bottom:16px"><div class="card-head"><div><h3>ویرایش ماه مالی</h3><div class="sub">بازه پیش‌فرض از روز ۲۰ ماه قبل تا روز ۱۹ ماه نام‌گذاری‌شده است.</div></div></div>
     <div class="card-pad" style="display:grid;gap:10px"><label>ماه مالی <select class="input" id="fiscalEdit"></select></label>
-    <label>از تاریخ <input class="input" id="fiscalFrom" dir="ltr" placeholder="1405/08/19"></label>
+    <label>از تاریخ <input class="input" id="fiscalFrom" dir="ltr" placeholder="1405/08/20"></label>
     <label>تا تاریخ <input class="input" id="fiscalTo" dir="ltr" placeholder="1405/09/19"></label>
     <button class="btn brand" id="fiscalSave">ذخیره بازه ماه مالی</button>
-    <small>هر دو روز ابتدا و انتها حساب می‌شوند؛ بنابراین روز ۱۹ بین دو دوره متوالی مشترک است. تغییر بازه داده‌ها را حذف نمی‌کند. خلاصه موقعیتی باید برای بازه جدید دوباره ثبت شود.</small></div></div>
+    <small>هر دو روز ابتدا و انتها حساب می‌شوند؛ دوره‌های پیش‌فرض هم‌پوشانی ندارند. بازه‌های ویرایش‌شده قبلی خودکار تغییر نمی‌کنند. تغییر بازه داده‌ها را حذف نمی‌کند. خلاصه موقعیتی باید برای بازه جدید دوباره ثبت شود.</small></div></div>
 
   <!-- بک‌اپ و بازیابی -->
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));margin-bottom:16px">
@@ -260,7 +260,7 @@ async function render(root) {
           <span>MLM <b>${fa(callCounts.mlm || 0)}</b></span>
         </div>` : '');
       const teamMonths = cm.byTeamMonth || [];
-      teamTable.innerHTML = `<div class="note">شمارش بر اساس تاریخ بررسی و بازه انتخابی است؛ روز ۱۹ در دو ماه مالی متوالی مشترک است. اعداد جدول ماه‌ها لزوماً قابل جمع با هم نیستند.</div><table class="tbl"><thead><tr><th>تیم</th><th>تعداد ریت تیکت</th><th>تعداد ریت سوشال</th><th>تعداد ریت تماس</th><th>مجموع ریت‌ها</th><th>ماه مالی</th><th>خلاصه موقعیتی (کارشناس)</th></tr></thead>
+      teamTable.innerHTML = `<div class="note">شمارش بر اساس تاریخ بررسی و بازه انتخابی است. دوره‌های پیش‌فرض از روز ۲۰ تا ۱۹ هستند؛ دوره‌های ویرایش‌شده ممکن است هم‌پوشانی داشته باشند.</div><table class="tbl"><thead><tr><th>تیم</th><th>تعداد ریت تیکت</th><th>تعداد ریت سوشال</th><th>تعداد ریت تماس</th><th>مجموع ریت‌ها</th><th>ماه مالی</th><th>خلاصه موقعیتی (کارشناس)</th></tr></thead>
         <tbody>${teamMonths.map((t) => `<tr><td><span class="tag-team">${esc(t.team)}</span></td>
           <td>${fa(t.ticketCount)}</td><td>${fa(t.socialCount)}</td><td>${fa(t.callCount)}</td><td><b>${fa(t.totalCount)}</b></td><td>${esc(t.month)}${t.from && t.to ? `<div class="cell-sub" dir="ltr">${fa(t.from)} — ${fa(t.to)}</div>` : ''}</td><td>${fa(t.situationalCount || 0)}</td></tr>`).join('') || '<tr><td colspan="7">داده‌ای در بازه انتخابی وجود ندارد.</td></tr>'}</tbody></table>`;
       const sourceTypes = {ticket:'تیکت',social:'پیام‌رسان / سوشال',call:'ریت المان ثابت تماس',situational:'خلاصه المان موقعیتی'};

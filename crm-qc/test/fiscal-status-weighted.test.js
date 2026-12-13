@@ -40,7 +40,10 @@ test('data status groups sources by team and editable inclusive fiscal periods',
   const projection=R.clientReadModel(d);assert.deepEqual(R.dataStatus(projection,query).byTeamMonth,x.byTeamMonth);
   d.callFeedbacks[0].reviewDate='1405/09/19';
   const all=R.dataStatus(d,{}).byTeamMonth.filter(x=>x.callCount);
-  assert.equal(all.length,2,'boundary 19 belongs to both consecutive inclusive periods');
+  assert.equal(all.length,1,'boundary 19 belongs only to the ending fiscal period');
+  d.callFeedbacks[0].reviewDate='1405/09/20';
+  const next=R.dataStatus(d,{}).byTeamMonth.filter(x=>x.callCount);
+  assert.equal(next.length,1);assert.notEqual(next[0].month,all[0].month);
 });
 
 test('limited user sees neither file inventory nor fiscal rows belonging to other experts', () => {

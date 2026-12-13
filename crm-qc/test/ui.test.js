@@ -281,18 +281,18 @@ test('data center links an unmatched name and edits a fiscal month', async t => 
   assert.ok(agents.find(a=>a.id===1).aliases.includes('سبا یاری'));
   assert.ok(!$('#unmatchedNames').textContent.includes('سبا یاری'));
   $('#fiscalEdit').value='auto-1405-09'; $('#fiscalEdit').dispatchEvent(new w.Event('change'));
-  assert.equal($('#fiscalFrom').value,'1405/08/19'); assert.equal($('#fiscalTo').value,'1405/09/19');
-  $('#fiscalFrom').value='1405/08/20'; $('#fiscalSave').click();
+  assert.equal($('#fiscalFrom').value,'1405/08/20'); assert.equal($('#fiscalTo').value,'1405/09/19');
+  $('#fiscalFrom').value='1405/08/21'; $('#fiscalSave').click();
   await settle(); await settle(); await settle();
-  assert.equal((await w.LocalApi.get('/api/fiscal-months')).months.find(m=>m.id==='auto-1405-09').from,'1405/08/20');
-  assert.equal(w.App.presetRange('fm:auto-1405-09').from,'1405/08/20');
+  assert.equal((await w.LocalApi.get('/api/fiscal-months')).months.find(m=>m.id==='auto-1405-09').from,'1405/08/21');
+  assert.equal(w.App.presetRange('fm:auto-1405-09').from,'1405/08/21');
 });
 
 test('bulk PDF exports one complete profile per team member in a zip', async t => {
   const {w,dom}=browser(); t.after(()=>dom.window.close()); await w.App.boot(); w.App.bindDateRangeUI(); await w.App.setDateRange({from:'1405/06/20',to:'1405/06/20'}); await go(w,'portfolio');
   const saved=[], downloads=[]; let captures=0;
   w.JSZip=class { file(name, data) { saved.push({name,data}); } async generateAsync() { return new w.Blob(['zip']); } };
-  w.QCCapture.downloadPdf=async (element,name,prep,opts)=>{ assert.ok(element.textContent.includes(name)); assert.ok(element.textContent.includes('1405/08/19')); assert.ok(element.textContent.includes('1405/09/19')); assert.ok(element.textContent.includes('هیچ ریتی')); assert.equal(opts.blob,true); captures++; return {blob:new w.Blob(['pdf'])}; };
+  w.QCCapture.downloadPdf=async (element,name,prep,opts)=>{ assert.ok(element.textContent.includes(name)); assert.ok(element.textContent.includes('1405/08/20')); assert.ok(element.textContent.includes('1405/09/19')); assert.ok(element.textContent.includes('هیچ ریتی')); assert.equal(opts.blob,true); captures++; return {blob:new w.Blob(['pdf'])}; };
   w.URL.createObjectURL=()=> 'blob:zip'; w.URL.revokeObjectURL=()=>{};
   w.HTMLAnchorElement.prototype.click=function(){downloads.push(this.download)};
   const $=s=>w.document.querySelector(s);
