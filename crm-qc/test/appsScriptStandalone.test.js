@@ -1204,3 +1204,26 @@ test('Social audit previews and repairs Maedeh review dates without changing sco
   const after=context.crmqcApi('GET',query,{}).data;
   assert.equal(after.socials.count,13); assert.equal(after.finalComponents.social,98.08);
 });
+
+test('Azar Hasnavand tickets: repair shifted dates and distinguish the fiscal boundary', () => {
+  const XLSX=require('xlsx'),dir=path.join(__dirname,'..','..','Azar Data');
+  const file=fs.readdirSync(dir).find(f=>f.startsWith('QC _ Ticket'));
+  const book=XLSX.readFile(path.join(dir,file)), sheet=book.Sheets.Evaluations;
+  const grid=XLSX.utils.sheet_to_json(sheet,{header:1,defval:''});
+  const range=grid.findIndex(row=>row.includes('نام کارشناس')&&row.includes('نمره نهایی'));
+  const rows=XLSX.utils.sheet_to_json(sheet,{range}).filter(r=>r['نام کارشناس']==='فاطمه حسنوند');
+  const files=[{name:file,kind:'ticket',rows}], {context,spreadsheet}=createAppsScriptContext();
+  context.setupStandaloneApp_(); useTestAdmin(context);
+  assert.equal(context.crmqcApi('POST','/api/calls/files',{files,mode:'append'}).data.results[0].count,12);
+  const physical=spreadsheet.getSheetByName('Tickets'),keys=physical.data[0],date=keys.indexOf('reviewDate');
+  physical.data.slice(1).forEach(row=>{if(row[date]==='1405/08/19') row[date]='1405/08/10';else if(row[date]==='1405/08/23') row[date]='1405/08/14';});
+  context.invalidateTabCache_();
+  const profile=from=>context.crmqcApi('GET','/api/portfolio?ident='+encodeURIComponent('فاطمه حسنوند')+'&from='+from+'&to=1405/09/19',{}).data;
+  assert.equal(profile('1405/08/19').tickets.count,7);
+  const preview=context.crmqcApi('POST','/api/calls/files',{files,mode:'audit-ticket-dates'}).data;
+  assert.equal(preview.changes.length,5);
+  assert.equal(context.crmqcApi('POST','/api/calls/files',{files,mode:'repair-ticket-dates',expected:preview.changes}).data.changed,5);
+  context.invalidateTabCache_();
+  assert.equal(profile('1405/08/19').tickets.count,12);
+  assert.equal(profile('1405/08/20').tickets.count,8);
+});
