@@ -1937,7 +1937,45 @@ function auxiliary(db, incoming, kind, mode, sourceFile) {
   db.seq[kind] = resequence(db[field], db.seq[kind]);
   return merged.counts;
 }
-return { requireMode, restore, calls, auxiliary, mergeRows, validateBackup, semantic, stable };
+// Reconcile only unambiguous ticket identities. No records, scores or comments
+// are added or removed; preview decisions are checked again before applying.
+function ticketDateAudit(db, incoming, expected) {
+  const identity = row => {
+    const code = C.faToEn(String(row.ticketCode || '')).trim();
+    const resolved = P.resolveExpert(db.agents || [], row.agentName || '');
+    if (!code || !row.agentName || resolved.ambiguous) return '';
+    return JSON.stringify([code, P.nameKey(resolved.agent ? resolved.agent.name : row.agentName)]);
+  };
+  const group = rows => {
+    const map = new Map();
+    (rows || []).forEach(row => { const k = identity(row); if(k) { if(!map.has(k)) map.set(k,[]); map.get(k).push(row); } });
+    return map;
+  };
+  const source = group(incoming), stored = group(db.tickets || []);
+  const isApply = Array.isArray(expected);
+  const approved = new Map((expected || []).map(item => [item.key, item]));
+  const result = {matched:0, unchanged:0, missing:0, ambiguous:0, invalid:0, withoutIdentity:(incoming || []).filter(row => !identity(row)).length, changed:0, stale:0, changes:[]};
+  source.forEach((rows,key) => {
+    const targets = stored.get(key) || [];
+    if (rows.length !== 1 || targets.length > 1) { result.ambiguous += rows.length; return; }
+    const row = rows[0], parsed = C.parseDate(row.reviewDate);
+    if (!parsed) { result.invalid++; return; }
+    if (!targets.length) { result.missing++; return; }
+    const existing=targets[0], from=day(existing.reviewDate), to=C.formatJalali(parsed);
+    result.matched++;
+    if(from===to) { result.unchanged++; return; }
+    const change = {key, name:row.agentName, code:String(row.ticketCode), from, to};
+    result.changes.push(change);
+    if(isApply) {
+      const original=approved.get(key);
+      if (!original || original.from !== from || original.to !== to) { result.stale++; return; }
+      existing.reviewDate=to; result.changed++;
+    }
+  });
+  return result;
+}
+
+return { requireMode, restore, calls, auxiliary, ticketDateAudit, mergeRows, validateBackup, semantic, stable };
 });
 
 
@@ -3846,6 +3884,16 @@ function dispatch(method, url, body) {
       const QP = window.QCParse;
       const files = Array.isArray(body.files) ? body.files : (body.name && Array.isArray(body.rows) ? [body] : []);
       if (!files.length) throw new Error('فایلی دریافت نشد');
+      if (body.mode === 'audit-ticket-dates' || body.mode === 'repair-ticket-dates') {
+        if (files.length !== 1 || files[0].kind !== 'ticket') throw new Error('فقط یک فایل تیکت انتخاب کنید');
+        const parsed = QP.parseAuxiliaryRows(files[0].rows || [], 'ticket', str(files[0].name), db.agents);
+        if (!parsed || !parsed.length) throw new Error('فایل ارزیابی تیکت معتبر نیست');
+        if (body.mode === 'repair-ticket-dates' && !Array.isArray(body.expected)) throw new Error('ابتدا پیش‌نمایش اصلاح را اجرا کنید');
+        const result = ImportData.ticketDateAudit(db, parsed, body.mode === 'repair-ticket-dates' ? body.expected : null);
+        if (body.mode === 'repair-ticket-dates' && result.changed) saveDb();
+        return result;
+      }
+
       if (!db.callFeedbacks) db.callFeedbacks = [];
       const results = [];
       for (const f of files.slice(0, 200)) {

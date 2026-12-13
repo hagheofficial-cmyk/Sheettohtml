@@ -4203,7 +4203,45 @@ function auxiliary(db, incoming, kind, mode, sourceFile) {
   db.seq[kind] = resequence(db[field], db.seq[kind]);
   return merged.counts;
 }
-return { requireMode, restore, calls, auxiliary, mergeRows, validateBackup, semantic, stable };
+// Reconcile only unambiguous ticket identities. No records, scores or comments
+// are added or removed; preview decisions are checked again before applying.
+function ticketDateAudit(db, incoming, expected) {
+  const identity = row => {
+    const code = C.faToEn(String(row.ticketCode || '')).trim();
+    const resolved = P.resolveExpert(db.agents || [], row.agentName || '');
+    if (!code || !row.agentName || resolved.ambiguous) return '';
+    return JSON.stringify([code, P.nameKey(resolved.agent ? resolved.agent.name : row.agentName)]);
+  };
+  const group = rows => {
+    const map = new Map();
+    (rows || []).forEach(row => { const k = identity(row); if(k) { if(!map.has(k)) map.set(k,[]); map.get(k).push(row); } });
+    return map;
+  };
+  const source = group(incoming), stored = group(db.tickets || []);
+  const isApply = Array.isArray(expected);
+  const approved = new Map((expected || []).map(item => [item.key, item]));
+  const result = {matched:0, unchanged:0, missing:0, ambiguous:0, invalid:0, withoutIdentity:(incoming || []).filter(row => !identity(row)).length, changed:0, stale:0, changes:[]};
+  source.forEach((rows,key) => {
+    const targets = stored.get(key) || [];
+    if (rows.length !== 1 || targets.length > 1) { result.ambiguous += rows.length; return; }
+    const row = rows[0], parsed = C.parseDate(row.reviewDate);
+    if (!parsed) { result.invalid++; return; }
+    if (!targets.length) { result.missing++; return; }
+    const existing=targets[0], from=day(existing.reviewDate), to=C.formatJalali(parsed);
+    result.matched++;
+    if(from===to) { result.unchanged++; return; }
+    const change = {key, name:row.agentName, code:String(row.ticketCode), from, to};
+    result.changes.push(change);
+    if(isApply) {
+      const original=approved.get(key);
+      if (!original || original.from !== from || original.to !== to) { result.stale++; return; }
+      existing.reviewDate=to; result.changed++;
+    }
+  });
+  return result;
+}
+
+return { requireMode, restore, calls, auxiliary, ticketDateAudit, mergeRows, validateBackup, semantic, stable };
 });
 
 </script>
@@ -5586,6 +5624,16 @@ function dispatch(method, url, body) {
       const QP = window.QCParse;
       const files = Array.isArray(body.files) ? body.files : (body.name && Array.isArray(body.rows) ? [body] : []);
       if (!files.length) throw new Error('فایلی دریافت نشد');
+      if (body.mode === 'audit-ticket-dates' || body.mode === 'repair-ticket-dates') {
+        if (files.length !== 1 || files[0].kind !== 'ticket') throw new Error('فقط یک فایل تیکت انتخاب کنید');
+        const parsed = QP.parseAuxiliaryRows(files[0].rows || [], 'ticket', str(files[0].name), db.agents);
+        if (!parsed || !parsed.length) throw new Error('فایل ارزیابی تیکت معتبر نیست');
+        if (body.mode === 'repair-ticket-dates' && !Array.isArray(body.expected)) throw new Error('ابتدا پیش‌نمایش اصلاح را اجرا کنید');
+        const result = ImportData.ticketDateAudit(db, parsed, body.mode === 'repair-ticket-dates' ? body.expected : null);
+        if (body.mode === 'repair-ticket-dates' && result.changed) saveDb();
+        return result;
+      }
+
       if (!db.callFeedbacks) db.callFeedbacks = [];
       const results = [];
       for (const f of files.slice(0, 200)) {
@@ -11994,6 +12042,8 @@ async function render(root) {
       </div>` : ''}
       <div class="note" style="margin:0">برای به‌روزرسانی فایل هم‌نام، در پنجره تأیید «جایگزینی» را انتخاب کنید؛ افزودن، ردیف‌های قبلی را تغییر نمی‌دهد. برای هر فایل خلاصه score_calc بدون تاریخ، هنگام ورود ماه مالی واقعی آن را انتخاب کنید. فایل‌های ارزیابی تیکت و پیام‌رسان نیز از شیت Evaluations خوانده می‌شوند؛ ردیف بدون نام یا نمره معتبر و پیام‌رسان نامعتبر وارد نمی‌شود؛ ردیف بدون تاریخ بررسی در همه تاریخ‌ها حفظ و برای اصلاح علامت‌گذاری می‌شود.</div>
       <div class="field"><label>تیم مقصد برای نام‌های ثبت‌نشده (اختیاری)</label><select class="input" id="importTeam"><option value="">بر اساس مدیریت کارشناسان؛ بدون انتساب حدسی</option>${(App.state.teams||[]).map(team=>`<option value="${esc(team)}">${esc(QCParse.displayTeam(team))}</option>`).join('')}</select><small style="color:var(--muted)">فقط نام‌های ثبت‌نشده به این تیم منتسب می‌شوند؛ تیم کارشناسان شناخته‌شده از مدیریت خوانده می‌شود.</small></div>
+      <div class="note"><b>اصلاح تاریخ تیکت‌های قبلی:</b> اگر تیکت در فایل هست ولی در بازه دیده نمی‌شود، فایل اصلی تیکت را انتخاب کنید. پیش‌نمایش فقط تاریخ بررسی رکوردهای دارای تطبیق یکتا را مقایسه می‌کند؛ نمره و داده‌های دیگر تغییر نمی‌کنند. ابتدا بک‌آپ کامل بگیرید.
+      <div style="margin-top:8px"><button type="button" class="btn soft" id="auditTicketDates">بررسی تاریخ تیکت‌ها از فایل اصلی</button><input type="file" id="ticketDateSource" accept=".xlsx,.xls" hidden></div></div>
       <div id="filesList" style="font-size:12px"></div>
     </div>
   </div>
@@ -12273,6 +12323,35 @@ async function render(root) {
   }
 
   const drop = $('#dropZone');
+  $('#auditTicketDates',root).addEventListener('click', () => $('#ticketDateSource',root).click());
+  $('#ticketDateSource',root).addEventListener('change', async event => {
+    const file=event.target.files && event.target.files[0]; event.target.value=''; if(!file)return;
+    try {
+      const book=XLSX.read(await file.arrayBuffer(), {type:'array'}), sheet=book.Sheets.Evaluations;
+      if(!sheet) throw new Error('شیت Evaluations در فایل تیکت پیدا نشد');
+      const grid=XLSX.utils.sheet_to_json(sheet,{header:1,defval:''});
+      const range=grid.findIndex(row=>row.includes('نام کارشناس') && row.includes('نمره نهایی') && row.includes('کد یکتای تیکت') && row.includes('تاریخ بررسی'));
+      if(range<0) throw new Error('ستون‌های ضروری فایل تیکت پیدا نشد');
+      const rows=XLSX.utils.sheet_to_json(sheet,{range}).filter(row=>row['نام کارشناس']);
+      const files=[{name:file.name,kind:'ticket',rows}];
+      const audit=await api.post('/api/calls/files',{files,mode:'audit-ticket-dates'});
+      if(!root.isConnected)return;
+      const m=UI.modal(`${UI.modalHead('پیش‌نمایش اصلاح تاریخ تیکت','fa-calendar-check')}<div class="modal-body">
+        <div class="note">فقط تاریخ بررسی تیکت‌هایی با نام کارشناس و کد یکتای بدون تکرار، مطابق فایل اصلی اصلاح می‌شود. نمره و سایر اطلاعات دست نمی‌خورد. این عملیات تیکت گمشده را اضافه نمی‌کند.</div>
+        <p>نیازمند اصلاح: <b>${fa(audit.changes.length)}</b> · بدون تغییر: ${fa(audit.unchanged)} · موجود نبودن در سیستم: ${fa(audit.missing)} · تطبیق مبهم: ${fa(audit.ambiguous)} · بدون تاریخ معتبر: ${fa(audit.invalid)} · بدون شناسه قابل تطبیق: ${fa(audit.withoutIdentity)}</p>
+        <div style="max-height:230px;overflow:auto">${audit.changes.length ? audit.changes.map(c=>`<div>${esc(c.name)} — ${esc(c.code)}: ${esc(c.from || 'بدون تاریخ')} ← ${esc(c.to)}</div>`).join('') : 'تاریخ متفاوتی برای اصلاح یکتا پیدا نشد.'}</div>
+        <label style="display:block;margin-top:12px"><input type="checkbox" id="dateAuditBackup"> بک‌آپ کامل گرفته‌ام و فایل انتخابی را منبع صحیح می‌دانم.</label>
+        </div><div class="modal-foot"><button class="btn ghost" data-close>انصراف</button><button class="btn primary" id="applyTicketDates" disabled>اصلاح تاریخ‌های تأییدشده</button></div>`,{lg:true});
+      const check=$('#dateAuditBackup',m),apply=$('#applyTicketDates',m);
+      check.addEventListener('change',()=>{apply.disabled=!check.checked || !audit.changes.length;});
+      apply.addEventListener('click',async()=>{ apply.disabled=true;
+        try {const done=await api.post('/api/calls/files',{files,mode:'repair-ticket-dates',expected:audit.changes}); m.close();
+          toast.success(fa(done.changed)+' تاریخ اصلاح شد؛ '+fa(done.stale)+' مورد تغییرکرده یا نامطمئن نادیده گرفته شد.',8000);
+          await loadStatus(); App.refreshCounts(true);
+        } catch(err) {apply.disabled=false;toast.error(err.message || 'اصلاح انجام نشد');}
+      });
+    } catch(err) { toast.error(err.message || 'خطا در بررسی فایل تیکت'); }
+  });
   const inp = $('#qInp');
   drop.addEventListener('click', () => inp.click());
   ['dragover', 'dragenter'].forEach((ev) => drop.addEventListener(ev, (e) => {

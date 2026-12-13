@@ -1152,3 +1152,31 @@ test('Azar Mohadeseh tickets include the boundary and zero score after import', 
   assert.ok(prof.data.tickets.rows.some(r=>r.reviewDate==='1405/08/19' && r.score===100));
   assert.ok(prof.data.tickets.rows.some(r=>r.reviewDate==='1405/09/01' && r.score===0));
 });
+
+test('Ticket date audit repairs old shifted dates only after approved preview, preserving other data', () => {
+  const XLSX=require('xlsx'), dir=path.join(__dirname,'..','..','Azar Data');
+  const file=fs.readdirSync(dir).find(f=>f.startsWith('QC _ Ticket'));
+  const book=XLSX.readFile(path.join(dir,file)), sheet=book.Sheets.Evaluations;
+  const grid=XLSX.utils.sheet_to_json(sheet,{header:1,defval:''});
+  const range=grid.findIndex(row=>row.includes('نام کارشناس') && row.includes('نمره نهایی'));
+  const rows=XLSX.utils.sheet_to_json(sheet,{range}).filter(r=>r['نام کارشناس']==='محدثه کریمی');
+  const files=[{name:file,kind:'ticket',rows}];
+  const {context,spreadsheet}=createAppsScriptContext(); context.setupStandaloneApp_(); useTestAdmin(context);
+  assert.equal(context.crmqcApi('POST','/api/calls/files',{files,mode:'append'}).status,200);
+  const physical=spreadsheet.getSheetByName('Tickets'), headers=physical.data[0];
+  const ix=name=>headers.indexOf(name), find=code=>physical.data.find(row=>String(row[ix('ticketCode')])===code);
+  find('9967480')[ix('reviewDate')]='1405/08/10';
+  find('10174932')[ix('reviewDate')]='1405/08/14';
+  context.invalidateTabCache_();
+  const audit=context.crmqcApi('POST','/api/calls/files',{files,mode:'audit-ticket-dates'});
+  assert.equal(audit.status,200,JSON.stringify(audit.data)); assert.equal(audit.data.changes.length,2);
+  assert.equal(find('10174932')[ix('reviewDate')],'1405/08/14');
+  const applied=context.crmqcApi('POST','/api/calls/files',{files,mode:'repair-ticket-dates',expected:audit.data.changes});
+  assert.equal(applied.status,200,JSON.stringify(applied.data));assert.equal(applied.data.changed,2);
+  context.invalidateTabCache_();
+  const prof=context.crmqcApi('GET','/api/portfolio?ident='+encodeURIComponent('محدثه کریمی')+'&from=1405/08/19&to=1405/09/19',{}).data;
+  assert.equal(prof.tickets.count,4); assert.equal(prof.finalComponents.ticket,53.33);
+  assert.equal(find('10174932')[ix('score')],80);
+  const rerun=context.crmqcApi('POST','/api/calls/files',{files,mode:'repair-ticket-dates',expected:audit.data.changes});
+  assert.equal(rerun.data.changed,0);
+});

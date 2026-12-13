@@ -432,6 +432,16 @@ function dispatch(method, url, body) {
       const QP = window.QCParse;
       const files = Array.isArray(body.files) ? body.files : (body.name && Array.isArray(body.rows) ? [body] : []);
       if (!files.length) throw new Error('فایلی دریافت نشد');
+      if (body.mode === 'audit-ticket-dates' || body.mode === 'repair-ticket-dates') {
+        if (files.length !== 1 || files[0].kind !== 'ticket') throw new Error('فقط یک فایل تیکت انتخاب کنید');
+        const parsed = QP.parseAuxiliaryRows(files[0].rows || [], 'ticket', str(files[0].name), db.agents);
+        if (!parsed || !parsed.length) throw new Error('فایل ارزیابی تیکت معتبر نیست');
+        if (body.mode === 'repair-ticket-dates' && !Array.isArray(body.expected)) throw new Error('ابتدا پیش‌نمایش اصلاح را اجرا کنید');
+        const result = ImportData.ticketDateAudit(db, parsed, body.mode === 'repair-ticket-dates' ? body.expected : null);
+        if (body.mode === 'repair-ticket-dates' && result.changed) saveDb();
+        return result;
+      }
+
       if (!db.callFeedbacks) db.callFeedbacks = [];
       const results = [];
       for (const f of files.slice(0, 200)) {
