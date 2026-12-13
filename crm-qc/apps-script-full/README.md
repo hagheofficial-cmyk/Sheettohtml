@@ -1,3 +1,19 @@
+## رفع خطای مجوز SpreadsheetApp.openById
+
+مانیفست پروژه باید مجوز `https://www.googleapis.com/auth/spreadsheets` را داشته باشد؛ مجوز `spreadsheets.currentonly` برای `openById` کافی نیست. این مجوز گسترده است و به شیت‌های قابل‌دسترسی حسابی که اجرا می‌کند دسترسی می‌دهد، نه فقط شیت دیتابیس. برنامه شناسه شیت دیتابیس را در راه‌اندازی ذخیره می‌کند، اما محدودسازی دسترسی مجوز بر عهده تنظیمات حساب گوگل و Workspace است.
+
+در ویرایشگر Apps Script از **Project Settings** گزینه **Show appsscript.json manifest file in editor** را روشن کنید و در فایل `appsscript.json`، آرایه `oauthScopes` را با مقدار زیر جایگزین کنید؛ سایر تنظیمات پروژه و انتشار موجود را بی‌دلیل تغییر ندهید:
+
+```json
+"oauthScopes": [
+  "https://www.googleapis.com/auth/spreadsheets",
+  "https://www.googleapis.com/auth/script.container.ui",
+  "https://www.googleapis.com/auth/script.scriptapp"
+]
+```
+
+مجوز `script.scriptapp` برای ساخت و مدیریت تریگرهای ویرایش/تغییر شیت است. پس از ذخیره، از داخل شیت مقصد ویرایشگر را باز کنید و تابع عمومی `setupStandaloneApp` را با حساب مالک/اجراکننده اجرا کنید؛ در صورت درخواست Google مجوزها را بازبینی و تأیید کنید. سپس از `Deploy → Manage deployments → Edit` یک **New version** منتشر کنید و با لینک `/exec` تست کنید. اگر مجوز جدید درخواست نشد، دوباره اجرای تابع را بررسی کنید؛ محدودیت‌های مدیر Google Workspace نیز می‌تواند صدور مجوز را مسدود کند. این تغییر کد یا مجوز پروژه گوگل شما را خودکار اعمال نمی‌کند.
+
 ## وضعیت فایل‌ها و ماه مالی
 
 در «وضعیت فعلی داده‌ها» شمارش هر تیم برای هر ماه مالی و نوع فایل‌های دارای داده در بازه انتخابی نمایش داده می‌شود. خلاصه موقعیتی به تعداد کارشناسان، جدا از تعداد ریت‌ها، شمرده می‌شود. فایل‌های پیشین بدون نام منبع قابل شناسایی نیستند. روز ۱۹ مشترک دو دوره است و ممکن است در جدول هر دو ماه دیده شود؛ هنگام انتخاب بازه دقیق یک دوره، فقط همان دوره نمایش داده می‌شود.
@@ -76,7 +92,7 @@ npm --prefix crm-qc run build:apps-script
    - `Code.gs` → محتوای `apps-script-full/Code.gs` (کد پیش‌فرض `Code.gs` را کامل جایگزین کنید)
    - `Index.html` → از `+ → HTML` با نام `Index` و محتوای `apps-script-full/Index.html`
    - `CallReport.html` → از `+ → HTML` با نام `CallReport` و محتوای `apps-script-full/CallReport.html`
-4. هر سه را `Save` کنید (Ctrl+S).
+4. هر سه را `Save` کنید (Ctrl+S). سپس بخش «رفع خطای مجوز SpreadsheetApp.openById» در ابتدای راهنما را برای تنظیم `appsscript.json` اجرا کنید.
 
 > **انتقال فایل:** خروجی پیش‌فرض چند مگابایت است و ممکن است کپی در ویرایشگر دشوار باشد. از روش `clasp` در انتهای راهنما استفاده کنید. `Server.gs` فایل منبع است و نباید در پروژهٔ گوگل در کنار `Code.gs` وجود داشته باشد.
 

@@ -1012,3 +1012,12 @@ test('read model requires authentication, scopes records, and excludes credentia
   assert.equal(r.data.qcUsers,undefined); assert.equal(r.data.callRaw,undefined);
   assert.equal(r.data.settings.authMode,undefined);
 });
+
+test('Apps Script manifest grants openById and trigger installation scopes', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'apps-script-full', 'appsscript.json'), 'utf8'));
+  assert.ok(manifest.oauthScopes.includes('https://www.googleapis.com/auth/spreadsheets'));
+  assert.ok(manifest.oauthScopes.includes('https://www.googleapis.com/auth/script.scriptapp'));
+  assert.ok(manifest.oauthScopes.includes('https://www.googleapis.com/auth/script.container.ui'));
+  assert.ok(!manifest.oauthScopes.includes('https://www.googleapis.com/auth/spreadsheets.currentonly'));
+  assert.equal(manifest.webapp.executeAs, 'USER_DEPLOYING');
+});
