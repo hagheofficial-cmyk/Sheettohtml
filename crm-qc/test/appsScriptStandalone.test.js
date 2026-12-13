@@ -13,7 +13,12 @@ class FakeRange {
     for (let r = 0; r < values.length; r++) {
       for (let c = 0; c < values[r].length; c++) {
         this.sheet.ensureCell(this.row - 1 + r, this.col - 1 + c);
-        this.sheet.data[this.row - 1 + r][this.col - 1 + c] = values[r][c];
+        let value = values[r][c];
+        if (this.sheet.simulateDateCoercion && typeof value === 'string' && /^1[0-6]\d{2}\/\d{2}\/\d{2}$/.test(value) && this.sheet.formats.get(`${this.row+r}:${this.col+c}`) !== '@') {
+          const [year,month,day]=value.split('/').map(Number);
+          value = new Date(Date.UTC(year,month-1,day-9));
+        }
+        this.sheet.data[this.row - 1 + r][this.col - 1 + c] = value;
       }
     }
     return this;
@@ -32,13 +37,17 @@ class FakeRange {
   }
   getValue() { return this.getValues()[0][0]; }
   setValue(value) { return this.setValues([[value]]); }
+  setNumberFormat(format) {
+    for (let r=0;r<this.rows;r++) for (let c=0;c<this.cols;c++) this.sheet.formats.set(`${this.row+r}:${this.col+c}`,format);
+    return this;
+  }
   setFontWeight() { return this; }
   setBackground() { return this; }
   setFontColor() { return this; }
 }
 
 class FakeSheet {
-  constructor(name) { this.name = name; this.data = []; this.frozen = 0; this.calls = 0; }
+  constructor(name) { this.name = name; this.data = []; this.frozen = 0; this.calls = 0; this.formats = new Map(); }
   getName() { return this.name; }
   ensureCell(row, col) {
     while (this.data.length <= row) this.data.push([]);
@@ -262,7 +271,7 @@ test('standalone Apps Script creates per-dataset tabs and uses them as the live 
   assert.equal(second.status, 200, second.data && second.data.error);
   assert.equal(tickets.data.length, 3);
   assert.ok(tickets.data[2].includes('GAS-TEST-2'));
-  assert.ok(tickets.calls - tailCalls <= 2, 'append must not rewrite the whole tab');
+  assert.ok(tickets.calls - tailCalls <= 4, 'append must not rewrite the whole tab');
   assert.ok(tickets.data[0].includes('ticketCode'), 'header row must survive the patch write');
   // The write republished its snapshot, so the next read is a cache hit again.
   const afterWrite = readCalls();
@@ -1037,4 +1046,41 @@ test('Apps Script stores each undated summary in its explicitly selected fiscal 
   const saved=state.callImport.situationalFiles;
   assert.ok(saved.some(f=>f.from==='1405/08/19' && f.to==='1405/09/19' && f.entries[0].score===60));
   assert.ok(saved.some(f=>f.from==='1405/09/19' && f.to==='1405/10/19' && f.entries[0].score===80));
+});
+
+
+test('Jalali dates survive sheet auto-date coercion on initial write, append and update', () => {
+  const {context,spreadsheet}=createAppsScriptContext(); context.setupStandaloneApp_(); useTestAdmin(context);
+  const sheet=spreadsheet.getSheetByName('Calls'); sheet.simulateDateCoercion=true;
+  const name=context.crmqcApi('GET','/api/bootstrap',{}).data.agents[0].name;
+  const row=(score,date,phone)=>({tele_expert_name:name,form_created_date:date,action_date:date,score,lead_phone:phone});
+  const upload=(filename,rows,mode)=>context.crmqcApi('POST','/api/calls/files',{files:[{name:filename,rows}],mode});
+  assert.ok(upload('qc_tele_a.xlsx',[row(100,'1405/09/15','09111111111')],'append').data.results[0].ok);
+  assert.ok(upload('qc_tele_b.xlsx',[row(90,'1405/08/21','09222222222')],'append').data.results[0].ok);
+  assert.ok(upload('qc_tele_b.xlsx',[row(80,'1405/08/23','09222222222')],'replace').data.results[0].ok);
+  const headers=sheet.data[0], review=headers.indexOf('reviewDate'), call=headers.indexOf('callDate');
+  for(const line of sheet.data.slice(1)) { assert.equal(typeof line[review],'string'); assert.equal(typeof line[call],'string'); }
+  context.invalidateTabCache_();
+  const rows=context.crmqcApi('GET','/api/read-model',{}).data.callFeedbacks;
+  assert.ok(rows.some(r=>r.reviewDate==='1405/09/15'));
+  assert.ok(rows.some(r=>r.reviewDate==='1405/08/23'));
+});
+
+test('Azar Rahimi calls retain all 20 correct dates after sheet persistence', () => {
+  const XLSX=require('xlsx');
+  const dir=path.join(__dirname,'..','..','Azar Data');
+  const file=fs.readdirSync(dir).find(f=>f.startsWith('qc_tele_new'));
+  const book=XLSX.readFile(path.join(dir,file));
+  const rows=XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]]).filter(r=>String(r.tele_expert_name||'').trim()==='الهه رحیمی');
+  const {context,spreadsheet}=createAppsScriptContext(); context.setupStandaloneApp_(); useTestAdmin(context);
+  spreadsheet.getSheetByName('Calls').simulateDateCoercion=true;
+  const result=context.crmqcApi('POST','/api/calls/files',{files:[{name:file,rows}],mode:'append'});
+  assert.equal(result.data.results[0].count,20);
+  context.invalidateTabCache_();
+  const data=context.crmqcApi('GET','/api/read-model',{}).data;
+  const matched=data.callFeedbacks.filter(r=>r.expertName==='الهه رحیمی' && context.window.QCReports.inRange(r.reviewDate,'1405/08/19','1405/09/19'));
+  assert.equal(matched.length,20);
+  assert.equal(matched.reduce((sum,r)=>sum+r.score,0)/matched.length,85.3);
+  assert.ok(matched.some(r=>r.reviewDate==='1405/09/15'));
+  assert.ok(matched.some(r=>r.reviewDate==='1405/08/21'));
 });

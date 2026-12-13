@@ -1567,6 +1567,19 @@ function writeRowsSheet_(sheet, beforeRows, afterRows, schemaName) {
 
 /* هستهٔ نوشتن: با سرستون‌ها و ردیف‌های آماده. تب Agents از همین استفاده می‌کند چون
  * ستون‌هایش (یکی برای هر کارشناس QC) به داده بستگی دارند و ثابت نیستند. */
+// Persian dates are text, not Gregorian dates in year 1405. Sheets otherwise
+// auto-converts them and historical calendar handling can shift the day.
+// Format only the cells about to be written, never existing unrelated rows.
+function writeTextSafeRows_(sheet, startRow, keys, values) {
+  if (!values.length) return;
+  keys.forEach(function (key, col) {
+    if (!(/Date$/.test(key) || key === 'from' || key === 'to')) return;
+    if (!values.some(function (row) { return typeof row[col] === 'string' && /^1[0-6]\d{2}[\/.-]\d{1,2}[\/.-]\d{1,2}$/.test(row[col]); })) return;
+    sheet.getRange(startRow, col + 1, values.length, 1).setNumberFormat('@');
+  });
+  sheet.getRange(startRow, 1, values.length, keys.length).setValues(values);
+}
+
 function writeGridSheet_(sheet, beforeKeys, beforeValues, afterKeys, afterValues, forceHeaderCheck) {
   if (!sheet) throw new Error('تب موردنیاز ایجاد نشده است.');
   var sameKeys = beforeKeys.length === afterKeys.length && beforeKeys.every(function (key, i) { return key === afterKeys[i]; });
@@ -1589,7 +1602,7 @@ function writeGridSheet_(sheet, beforeKeys, beforeValues, afterKeys, afterValues
   // Appended rows: the common case for every new ticket/social/call import.
   if (afterValues.length > beforeValues.length && prefixEqual_(beforeValues, afterValues)) {
     var tail = afterValues.slice(beforeValues.length);
-    sheet.getRange(beforeValues.length + 2, 1, tail.length, afterKeys.length).setValues(tail);
+    writeTextSafeRows_(sheet, beforeValues.length + 2, afterKeys, tail);
     return true;
   }
 
@@ -1608,13 +1621,12 @@ function writeGridSheet_(sheet, beforeKeys, beforeValues, afterKeys, afterValues
     var ranges = changedRanges_(beforeValues, afterValues);
     if (ranges.length && ranges.length <= 6) {
       ranges.forEach(function (range) {
-        sheet.getRange(range[0] + 2, 1, range[1] - range[0] + 1, afterKeys.length)
-          .setValues(afterValues.slice(range[0], range[1] + 1));
+        writeTextSafeRows_(sheet, range[0] + 2, afterKeys, afterValues.slice(range[0], range[1] + 1));
       });
       return true;
     }
     if (afterValues.length) {
-      sheet.getRange(2, 1, afterValues.length, afterKeys.length).setValues(afterValues);
+      writeTextSafeRows_(sheet, 2, afterKeys, afterValues);
       return true;
     }
   }
@@ -1647,7 +1659,8 @@ function fullRewrite_(sheet, keys, values) {
   if (!keys.length) keys = ['id'];
   var grid = [keys].concat(values.map(function (row) { return row.slice(0, keys.length); }));
   sheet.clearContents();
-  sheet.getRange(1, 1, grid.length, keys.length).setValues(grid);
+  sheet.getRange(1, 1, 1, keys.length).setValues([keys]);
+  writeTextSafeRows_(sheet, 2, keys, grid.slice(1));
   if (values.length === 0) styleHeader_(sheet, keys.length);
 }
 
