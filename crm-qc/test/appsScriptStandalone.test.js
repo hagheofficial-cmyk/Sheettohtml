@@ -1180,3 +1180,27 @@ test('Ticket date audit repairs old shifted dates only after approved preview, p
   const rerun=context.crmqcApi('POST','/api/calls/files',{files,mode:'repair-ticket-dates',expected:audit.data.changes});
   assert.equal(rerun.data.changed,0);
 });
+
+test('Social audit previews and repairs Maedeh review dates without changing scores', () => {
+  const XLSX=require('xlsx'),dir=path.join(__dirname,'..','..','Azar Data');
+  const file=fs.readdirSync(dir).find(f=>f.startsWith('QC _ Social'));
+  const book=XLSX.readFile(path.join(dir,file));
+  const rows=XLSX.utils.sheet_to_json(book.Sheets.Evaluations).filter(r=>r['نام کارشناس']==='مائده سرمدی' && r['وضعیت ارزیابی']==='معتبر');
+  const files=[{name:file,kind:'social',rows}];
+  const {context,spreadsheet}=createAppsScriptContext(); context.setupStandaloneApp_(); useTestAdmin(context);
+  assert.equal(context.crmqcApi('POST','/api/calls/files',{files,mode:'append'}).status,200);
+  const sheet=spreadsheet.getSheetByName('Socials'), headers=sheet.data[0];
+  const idx=k=>headers.indexOf(k), review=idx('reviewDate');
+  for(const row of sheet.data.slice(1)) if(row[review]==='1405/08/27') row[review]='1405/08/18';
+  context.invalidateTabCache_();
+  const query='/api/portfolio?ident='+encodeURIComponent('مائده سرمدی')+'&from=1405/08/19&to=1405/09/19';
+  const before=context.crmqcApi('GET',query,{}).data;
+  assert.equal(before.socials.count,7); assert.equal(before.finalComponents.social,96.43);
+  const audit=context.crmqcApi('POST','/api/calls/files',{files,mode:'audit-social-dates'});
+  assert.equal(audit.status,200,JSON.stringify(audit.data)); assert.equal(audit.data.changes.length,6);
+  const done=context.crmqcApi('POST','/api/calls/files',{files,mode:'repair-social-dates',expected:audit.data.changes});
+  assert.equal(done.status,200,JSON.stringify(done.data));assert.equal(done.data.changed,6);
+  context.invalidateTabCache_();
+  const after=context.crmqcApi('GET',query,{}).data;
+  assert.equal(after.socials.count,13); assert.equal(after.finalComponents.social,98.08);
+});

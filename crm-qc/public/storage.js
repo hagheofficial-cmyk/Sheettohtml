@@ -432,13 +432,15 @@ function dispatch(method, url, body) {
       const QP = window.QCParse;
       const files = Array.isArray(body.files) ? body.files : (body.name && Array.isArray(body.rows) ? [body] : []);
       if (!files.length) throw new Error('فایلی دریافت نشد');
-      if (body.mode === 'audit-ticket-dates' || body.mode === 'repair-ticket-dates') {
-        if (files.length !== 1 || files[0].kind !== 'ticket') throw new Error('فقط یک فایل تیکت انتخاب کنید');
-        const parsed = QP.parseAuxiliaryRows(files[0].rows || [], 'ticket', str(files[0].name), db.agents);
-        if (!parsed || !parsed.length) throw new Error('فایل ارزیابی تیکت معتبر نیست');
-        if (body.mode === 'repair-ticket-dates' && !Array.isArray(body.expected)) throw new Error('ابتدا پیش‌نمایش اصلاح را اجرا کنید');
-        const result = ImportData.ticketDateAudit(db, parsed, body.mode === 'repair-ticket-dates' ? body.expected : null);
-        if (body.mode === 'repair-ticket-dates' && result.changed) saveDb();
+      if (['audit-ticket-dates','repair-ticket-dates','audit-social-dates','repair-social-dates'].includes(body.mode)) {
+        const kind = body.mode.includes('social') ? 'social' : 'ticket';
+        const isRepair = body.mode.startsWith('repair-');
+        if (files.length !== 1 || files[0].kind !== kind) throw new Error('فقط یک فایل هم‌نوع انتخاب کنید');
+        const parsed = QP.parseAuxiliaryRows(files[0].rows || [], kind, str(files[0].name), db.agents);
+        if (!parsed || !parsed.length) throw new Error('فایل ارزیابی معتبر نیست');
+        if (isRepair && !Array.isArray(body.expected)) throw new Error('ابتدا پیش‌نمایش اصلاح را اجرا کنید');
+        const result = (kind === 'social' ? ImportData.socialDateAudit : ImportData.ticketDateAudit)(db, parsed, isRepair ? body.expected : null);
+        if (isRepair && result.changed) saveDb();
         return result;
       }
 

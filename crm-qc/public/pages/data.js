@@ -89,8 +89,9 @@ async function render(root) {
       </div>` : ''}
       <div class="note" style="margin:0">برای به‌روزرسانی فایل هم‌نام، در پنجره تأیید «جایگزینی» را انتخاب کنید؛ افزودن، ردیف‌های قبلی را تغییر نمی‌دهد. برای هر فایل خلاصه score_calc بدون تاریخ، هنگام ورود ماه مالی واقعی آن را انتخاب کنید. فایل‌های ارزیابی تیکت و پیام‌رسان نیز از شیت Evaluations خوانده می‌شوند؛ ردیف بدون نام یا نمره معتبر و پیام‌رسان نامعتبر وارد نمی‌شود؛ ردیف بدون تاریخ بررسی در همه تاریخ‌ها حفظ و برای اصلاح علامت‌گذاری می‌شود.</div>
       <div class="field"><label>تیم مقصد برای نام‌های ثبت‌نشده (اختیاری)</label><select class="input" id="importTeam"><option value="">بر اساس مدیریت کارشناسان؛ بدون انتساب حدسی</option>${(App.state.teams||[]).map(team=>`<option value="${esc(team)}">${esc(QCParse.displayTeam(team))}</option>`).join('')}</select><small style="color:var(--muted)">فقط نام‌های ثبت‌نشده به این تیم منتسب می‌شوند؛ تیم کارشناسان شناخته‌شده از مدیریت خوانده می‌شود.</small></div>
-      <div class="note"><b>اصلاح تاریخ تیکت‌های قبلی:</b> اگر تیکت در فایل هست ولی در بازه دیده نمی‌شود، فایل اصلی تیکت را انتخاب کنید. پیش‌نمایش فقط تاریخ بررسی رکوردهای دارای تطبیق یکتا را مقایسه می‌کند؛ نمره و داده‌های دیگر تغییر نمی‌کنند. ابتدا بک‌آپ کامل بگیرید.
-      <div style="margin-top:8px"><button type="button" class="btn soft" id="auditTicketDates">بررسی تاریخ تیکت‌ها از فایل اصلی</button><input type="file" id="ticketDateSource" accept=".xlsx,.xls" hidden></div></div>
+      <div class="note"><b>اصلاح تاریخ تیکت و پیام‌رسان قبلی:</b> اگر تیکت در فایل هست ولی در بازه دیده نمی‌شود، فایل اصلی تیکت را انتخاب کنید. پیش‌نمایش فقط تاریخ بررسی یا ارزیابی رکوردهای دارای تطبیق یکتا را مقایسه می‌کند؛ نمره و داده‌های دیگر تغییر نمی‌کنند. ابتدا بک‌آپ کامل بگیرید.
+      <div style="margin-top:8px"><button type="button" class="btn soft" id="auditTicketDates">بررسی تاریخ تیکت‌ها از فایل اصلی</button><input type="file" id="ticketDateSource" accept=".xlsx,.xls" hidden>
+      <button type="button" class="btn soft" id="auditSocialDates">بررسی تاریخ پیام‌رسان از فایل اصلی</button><input type="file" id="socialDateSource" accept=".xlsx,.xls" hidden></div></div>
       <div id="filesList" style="font-size:12px"></div>
     </div>
   </div>
@@ -370,21 +371,22 @@ async function render(root) {
   }
 
   const drop = $('#dropZone');
-  $('#auditTicketDates',root).addEventListener('click', () => $('#ticketDateSource',root).click());
-  $('#ticketDateSource',root).addEventListener('change', async event => {
+  function bindDateAudit(kind, button, input) {
+  $(button,root).addEventListener('click', () => $(input,root).click());
+  $(input,root).addEventListener('change', async event => {
     const file=event.target.files && event.target.files[0]; event.target.value=''; if(!file)return;
     try {
       const book=XLSX.read(await file.arrayBuffer(), {type:'array'}), sheet=book.Sheets.Evaluations;
-      if(!sheet) throw new Error('شیت Evaluations در فایل تیکت پیدا نشد');
+      if(!sheet) throw new Error('شیت Evaluations در فایل ارزیابی پیدا نشد');
       const grid=XLSX.utils.sheet_to_json(sheet,{header:1,defval:''});
-      const range=grid.findIndex(row=>row.includes('نام کارشناس') && row.includes('نمره نهایی') && row.includes('کد یکتای تیکت') && row.includes('تاریخ بررسی'));
-      if(range<0) throw new Error('ستون‌های ضروری فایل تیکت پیدا نشد');
-      const rows=XLSX.utils.sheet_to_json(sheet,{range}).filter(row=>row['نام کارشناس']);
-      const files=[{name:file.name,kind:'ticket',rows}];
-      const audit=await api.post('/api/calls/files',{files,mode:'audit-ticket-dates'});
+      const range=grid.findIndex(row=>row.includes('نام کارشناس') && row.includes('نمره نهایی') && (kind==='ticket' ? row.includes('کد یکتای تیکت') && row.includes('تاریخ بررسی') : row.includes('تاریخ ارزیابی') && row.includes('وضعیت ارزیابی')));
+      if(range<0) throw new Error('ستون‌های ضروری فایل ارزیابی پیدا نشد');
+      const rows=XLSX.utils.sheet_to_json(sheet,{range}).filter(row=>row['نام کارشناس'] && (kind==='ticket' || String(row['وضعیت ارزیابی']||'').trim()==='معتبر'));
+      const files=[{name:file.name,kind,rows}];
+      const audit=await api.post('/api/calls/files',{files,mode:'audit-'+kind+'-dates'});
       if(!root.isConnected)return;
-      const m=UI.modal(`${UI.modalHead('پیش‌نمایش اصلاح تاریخ تیکت','fa-calendar-check')}<div class="modal-body">
-        <div class="note">فقط تاریخ بررسی تیکت‌هایی با نام کارشناس و کد یکتای بدون تکرار، مطابق فایل اصلی اصلاح می‌شود. نمره و سایر اطلاعات دست نمی‌خورد. این عملیات تیکت گمشده را اضافه نمی‌کند.</div>
+      const m=UI.modal(`${UI.modalHead('پیش‌نمایش اصلاح تاریخ '+(kind==='ticket'?'تیکت':'پیام‌رسان'),'fa-calendar-check')}<div class="modal-body">
+        <div class="note">${kind==='ticket'?'فقط تاریخ بررسی تیکت‌های یکتا بر اساس نام کارشناس و کد تیکت اصلاح می‌شود.':'فقط تاریخ ارزیابی موارد یکتا بر اساس کارشناس، QC، پیام‌رسان و ساعت دریافت و پاسخ اصلاح می‌شود.'} نمره و سایر اطلاعات دست نمی‌خورد. این عملیات رکورد گمشده را اضافه نمی‌کند.</div>
         <p>نیازمند اصلاح: <b>${fa(audit.changes.length)}</b> · بدون تغییر: ${fa(audit.unchanged)} · موجود نبودن در سیستم: ${fa(audit.missing)} · تطبیق مبهم: ${fa(audit.ambiguous)} · بدون تاریخ معتبر: ${fa(audit.invalid)} · بدون شناسه قابل تطبیق: ${fa(audit.withoutIdentity)}</p>
         <div style="max-height:230px;overflow:auto">${audit.changes.length ? audit.changes.map(c=>`<div>${esc(c.name)} — ${esc(c.code)}: ${esc(c.from || 'بدون تاریخ')} ← ${esc(c.to)}</div>`).join('') : 'تاریخ متفاوتی برای اصلاح یکتا پیدا نشد.'}</div>
         <label style="display:block;margin-top:12px"><input type="checkbox" id="dateAuditBackup"> بک‌آپ کامل گرفته‌ام و فایل انتخابی را منبع صحیح می‌دانم.</label>
@@ -392,13 +394,16 @@ async function render(root) {
       const check=$('#dateAuditBackup',m),apply=$('#applyTicketDates',m);
       check.addEventListener('change',()=>{apply.disabled=!check.checked || !audit.changes.length;});
       apply.addEventListener('click',async()=>{ apply.disabled=true;
-        try {const done=await api.post('/api/calls/files',{files,mode:'repair-ticket-dates',expected:audit.changes}); m.close();
+        try {const done=await api.post('/api/calls/files',{files,mode:'repair-'+kind+'-dates',expected:audit.changes}); m.close();
           toast.success(fa(done.changed)+' تاریخ اصلاح شد؛ '+fa(done.stale)+' مورد تغییرکرده یا نامطمئن نادیده گرفته شد.',8000);
           await loadStatus(); App.refreshCounts(true);
         } catch(err) {apply.disabled=false;toast.error(err.message || 'اصلاح انجام نشد');}
       });
-    } catch(err) { toast.error(err.message || 'خطا در بررسی فایل تیکت'); }
+    } catch(err) { toast.error(err.message || 'خطا در بررسی فایل ارزیابی'); }
   });
+  }
+  bindDateAudit('ticket','#auditTicketDates','#ticketDateSource');
+  bindDateAudit('social','#auditSocialDates','#socialDateSource');
   const inp = $('#qInp');
   drop.addEventListener('click', () => inp.click());
   ['dragover', 'dragenter'].forEach((ev) => drop.addEventListener(ev, (e) => {

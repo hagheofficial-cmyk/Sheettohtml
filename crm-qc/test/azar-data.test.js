@@ -107,3 +107,15 @@ test('Azar score_calc counts and mean fixed scores correspond to the provided ra
     }
   }
 });
+
+test('Azar source evidence: Maedeh social and Mohammadreza ticket counts respect the selected interval', () => {
+  const C=require('../shared/calc');
+  const inRange=d=>{const j=C.parseDate(d);if(!j)return false;const s=C.formatJalali(j);return s>='1405/08/19'&&s<='1405/09/19';};
+  const t=read('QC _ Ticket',true),s=read('QC _ Social',true);
+  const tickets=P.parseAuxiliaryRows(t.rows,'ticket',t.file,[]).filter(r=>r.agentName==='محمدرضا محتشمیان کاشانی');
+  const social=P.parseAuxiliaryRows(s.rows,'social',s.file,[]).filter(r=>r.agentName==='مائده سرمدی'&&inRange(r.reviewDate));
+  assert.equal(tickets.filter(r=>inRange(r.reviewDate)).length,10);
+  assert.equal(tickets.filter(r=>!r.reviewDate).length,1);
+  assert.equal(social.length,13);
+  assert.equal(C.round2(social.reduce((a,r)=>a+r.score,0)/social.length),98.08);
+});

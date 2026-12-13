@@ -1939,8 +1939,14 @@ function auxiliary(db, incoming, kind, mode, sourceFile) {
 }
 // Reconcile only unambiguous ticket identities. No records, scores or comments
 // are added or removed; preview decisions are checked again before applying.
-function ticketDateAudit(db, incoming, expected) {
+function evaluationDateAudit(db, incoming, expected, kind) {
   const identity = row => {
+    if (kind === 'social') {
+      const resolved = P.resolveExpert(db.agents || [], row.agentName || '');
+      const values = [row.qcAgent, row.messenger, row.receiveTime, row.replyTime].map(x => C.faToEn(String(x || '')).trim());
+      if (!row.agentName || resolved.ambiguous || values.some(x => !x)) return '';
+      return JSON.stringify([P.nameKey(resolved.agent ? resolved.agent.name : row.agentName)].concat(values));
+    }
     const code = C.faToEn(String(row.ticketCode || '')).trim();
     const resolved = P.resolveExpert(db.agents || [], row.agentName || '');
     if (!code || !row.agentName || resolved.ambiguous) return '';
@@ -1951,7 +1957,7 @@ function ticketDateAudit(db, incoming, expected) {
     (rows || []).forEach(row => { const k = identity(row); if(k) { if(!map.has(k)) map.set(k,[]); map.get(k).push(row); } });
     return map;
   };
-  const source = group(incoming), stored = group(db.tickets || []);
+  const source = group(incoming), stored = group((kind === 'social' ? db.socials : db.tickets) || []);
   const isApply = Array.isArray(expected);
   const approved = new Map((expected || []).map(item => [item.key, item]));
   const result = {matched:0, unchanged:0, missing:0, ambiguous:0, invalid:0, withoutIdentity:(incoming || []).filter(row => !identity(row)).length, changed:0, stale:0, changes:[]};
@@ -1959,12 +1965,13 @@ function ticketDateAudit(db, incoming, expected) {
     const targets = stored.get(key) || [];
     if (rows.length !== 1 || targets.length > 1) { result.ambiguous += rows.length; return; }
     const row = rows[0], parsed = C.parseDate(row.reviewDate);
+    if (kind === 'social' && targets.length && row.sourceFile && row.sourceFile === targets[0].sourceFile && row.evaluationId && targets[0].evaluationId && row.evaluationId !== targets[0].evaluationId) { result.ambiguous++; return; }
     if (!parsed) { result.invalid++; return; }
     if (!targets.length) { result.missing++; return; }
     const existing=targets[0], from=day(existing.reviewDate), to=C.formatJalali(parsed);
     result.matched++;
     if(from===to) { result.unchanged++; return; }
-    const change = {key, name:row.agentName, code:String(row.ticketCode), from, to};
+    const change = {key, name:row.agentName, code:kind === 'social' ? [row.messenger, row.receiveTime, row.replyTime].join(' / ') : String(row.ticketCode), from, to};
     result.changes.push(change);
     if(isApply) {
       const original=approved.get(key);
@@ -1975,7 +1982,9 @@ function ticketDateAudit(db, incoming, expected) {
   return result;
 }
 
-return { requireMode, restore, calls, auxiliary, ticketDateAudit, mergeRows, validateBackup, semantic, stable };
+function ticketDateAudit(db, incoming, expected) { return evaluationDateAudit(db, incoming, expected, 'ticket'); }
+function socialDateAudit(db, incoming, expected) { return evaluationDateAudit(db, incoming, expected, 'social'); }
+return { requireMode, restore, calls, auxiliary, ticketDateAudit, socialDateAudit, mergeRows, validateBackup, semantic, stable };
 });
 
 
@@ -3884,13 +3893,15 @@ function dispatch(method, url, body) {
       const QP = window.QCParse;
       const files = Array.isArray(body.files) ? body.files : (body.name && Array.isArray(body.rows) ? [body] : []);
       if (!files.length) throw new Error('فایلی دریافت نشد');
-      if (body.mode === 'audit-ticket-dates' || body.mode === 'repair-ticket-dates') {
-        if (files.length !== 1 || files[0].kind !== 'ticket') throw new Error('فقط یک فایل تیکت انتخاب کنید');
-        const parsed = QP.parseAuxiliaryRows(files[0].rows || [], 'ticket', str(files[0].name), db.agents);
-        if (!parsed || !parsed.length) throw new Error('فایل ارزیابی تیکت معتبر نیست');
-        if (body.mode === 'repair-ticket-dates' && !Array.isArray(body.expected)) throw new Error('ابتدا پیش‌نمایش اصلاح را اجرا کنید');
-        const result = ImportData.ticketDateAudit(db, parsed, body.mode === 'repair-ticket-dates' ? body.expected : null);
-        if (body.mode === 'repair-ticket-dates' && result.changed) saveDb();
+      if (['audit-ticket-dates','repair-ticket-dates','audit-social-dates','repair-social-dates'].includes(body.mode)) {
+        const kind = body.mode.includes('social') ? 'social' : 'ticket';
+        const isRepair = body.mode.startsWith('repair-');
+        if (files.length !== 1 || files[0].kind !== kind) throw new Error('فقط یک فایل هم‌نوع انتخاب کنید');
+        const parsed = QP.parseAuxiliaryRows(files[0].rows || [], kind, str(files[0].name), db.agents);
+        if (!parsed || !parsed.length) throw new Error('فایل ارزیابی معتبر نیست');
+        if (isRepair && !Array.isArray(body.expected)) throw new Error('ابتدا پیش‌نمایش اصلاح را اجرا کنید');
+        const result = (kind === 'social' ? ImportData.socialDateAudit : ImportData.ticketDateAudit)(db, parsed, isRepair ? body.expected : null);
+        if (isRepair && result.changed) saveDb();
         return result;
       }
 

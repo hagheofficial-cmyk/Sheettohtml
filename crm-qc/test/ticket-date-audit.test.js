@@ -27,3 +27,15 @@ test('ticket date audit skips duplicate identities, missing codes and changed-af
   assert.equal(db.tickets[0].score,17); assert.equal(db.tickets[0].comment,'keep');
   assert.equal(db.tickets.length,4);
 });
+
+test('social date audit refuses ambiguous fingerprints and does not add missing rows',()=>{
+  const row={agentName:'الف',qcAgent:'کیوسی',messenger:'ایتا',receiveTime:'10:00',replyTime:'10:10',reviewDate:'1405/08/01',score:100};
+  const incoming=[{...row,reviewDate:'1405/08/20'}];
+  const db={agents:[],socials:[{...row},{...row,id:2}]};
+  const preview=I.socialDateAudit(db,incoming,null);
+  assert.equal(preview.ambiguous,1);assert.equal(preview.changes.length,0);
+  assert.equal(I.socialDateAudit(db,incoming,preview.changes).changed,0);
+  db.socials=[];
+  assert.equal(I.socialDateAudit(db,incoming,null).missing,1);
+  assert.equal(db.socials.length,0);
+});

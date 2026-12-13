@@ -146,8 +146,14 @@ function auxiliary(db, incoming, kind, mode, sourceFile) {
 }
 // Reconcile only unambiguous ticket identities. No records, scores or comments
 // are added or removed; preview decisions are checked again before applying.
-function ticketDateAudit(db, incoming, expected) {
+function evaluationDateAudit(db, incoming, expected, kind) {
   const identity = row => {
+    if (kind === 'social') {
+      const resolved = P.resolveExpert(db.agents || [], row.agentName || '');
+      const values = [row.qcAgent, row.messenger, row.receiveTime, row.replyTime].map(x => C.faToEn(String(x || '')).trim());
+      if (!row.agentName || resolved.ambiguous || values.some(x => !x)) return '';
+      return JSON.stringify([P.nameKey(resolved.agent ? resolved.agent.name : row.agentName)].concat(values));
+    }
     const code = C.faToEn(String(row.ticketCode || '')).trim();
     const resolved = P.resolveExpert(db.agents || [], row.agentName || '');
     if (!code || !row.agentName || resolved.ambiguous) return '';
@@ -158,7 +164,7 @@ function ticketDateAudit(db, incoming, expected) {
     (rows || []).forEach(row => { const k = identity(row); if(k) { if(!map.has(k)) map.set(k,[]); map.get(k).push(row); } });
     return map;
   };
-  const source = group(incoming), stored = group(db.tickets || []);
+  const source = group(incoming), stored = group((kind === 'social' ? db.socials : db.tickets) || []);
   const isApply = Array.isArray(expected);
   const approved = new Map((expected || []).map(item => [item.key, item]));
   const result = {matched:0, unchanged:0, missing:0, ambiguous:0, invalid:0, withoutIdentity:(incoming || []).filter(row => !identity(row)).length, changed:0, stale:0, changes:[]};
@@ -166,12 +172,13 @@ function ticketDateAudit(db, incoming, expected) {
     const targets = stored.get(key) || [];
     if (rows.length !== 1 || targets.length > 1) { result.ambiguous += rows.length; return; }
     const row = rows[0], parsed = C.parseDate(row.reviewDate);
+    if (kind === 'social' && targets.length && row.sourceFile && row.sourceFile === targets[0].sourceFile && row.evaluationId && targets[0].evaluationId && row.evaluationId !== targets[0].evaluationId) { result.ambiguous++; return; }
     if (!parsed) { result.invalid++; return; }
     if (!targets.length) { result.missing++; return; }
     const existing=targets[0], from=day(existing.reviewDate), to=C.formatJalali(parsed);
     result.matched++;
     if(from===to) { result.unchanged++; return; }
-    const change = {key, name:row.agentName, code:String(row.ticketCode), from, to};
+    const change = {key, name:row.agentName, code:kind === 'social' ? [row.messenger, row.receiveTime, row.replyTime].join(' / ') : String(row.ticketCode), from, to};
     result.changes.push(change);
     if(isApply) {
       const original=approved.get(key);
@@ -182,5 +189,7 @@ function ticketDateAudit(db, incoming, expected) {
   return result;
 }
 
-return { requireMode, restore, calls, auxiliary, ticketDateAudit, mergeRows, validateBackup, semantic, stable };
+function ticketDateAudit(db, incoming, expected) { return evaluationDateAudit(db, incoming, expected, 'ticket'); }
+function socialDateAudit(db, incoming, expected) { return evaluationDateAudit(db, incoming, expected, 'social'); }
+return { requireMode, restore, calls, auxiliary, ticketDateAudit, socialDateAudit, mergeRows, validateBackup, semantic, stable };
 });

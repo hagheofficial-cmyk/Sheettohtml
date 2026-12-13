@@ -908,13 +908,15 @@ async function dispatchApi(req, res, pathname, query, body, session) {
     if (parts[2] === 'files' && method === 'POST') {
       const files = Array.isArray(body.files) ? body.files : (body.name && Array.isArray(body.rows) ? [body] : []);
       if (!files.length) return bad(res, 'فایلی دریافت نشد');
-      if (body.mode === 'audit-ticket-dates' || body.mode === 'repair-ticket-dates') {
-        if (files.length !== 1 || files[0].kind !== 'ticket') return bad(res, 'فقط یک فایل تیکت انتخاب کنید');
-        const parsed = P.parseAuxiliaryRows(files[0].rows || [], 'ticket', str(files[0].name), db.agents);
-        if (!parsed || !parsed.length) return bad(res, 'فایل ارزیابی تیکت معتبر نیست');
-        if (body.mode === 'repair-ticket-dates' && !Array.isArray(body.expected)) return bad(res, 'ابتدا پیش‌نمایش اصلاح را اجرا کنید');
-        const result = ImportData.ticketDateAudit(db, parsed, body.mode === 'repair-ticket-dates' ? body.expected : null);
-        if (body.mode === 'repair-ticket-dates' && result.changed) saveStore();
+      if (['audit-ticket-dates','repair-ticket-dates','audit-social-dates','repair-social-dates'].includes(body.mode)) {
+        const kind = body.mode.includes('social') ? 'social' : 'ticket';
+        const isRepair = body.mode.startsWith('repair-');
+        if (files.length !== 1 || files[0].kind !== kind) return bad(res, 'فقط یک فایل هم‌نوع انتخاب کنید');
+        const parsed = P.parseAuxiliaryRows(files[0].rows || [], kind, str(files[0].name), db.agents);
+        if (!parsed || !parsed.length) return bad(res, 'فایل ارزیابی معتبر نیست');
+        if (isRepair && !Array.isArray(body.expected)) return bad(res, 'ابتدا پیش‌نمایش اصلاح را اجرا کنید');
+        const result = (kind === 'social' ? ImportData.socialDateAudit : ImportData.ticketDateAudit)(db, parsed, isRepair ? body.expected : null);
+        if (isRepair && result.changed) saveStore();
         return ok(res, result);
       }
 
