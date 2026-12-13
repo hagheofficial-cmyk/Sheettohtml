@@ -1131,3 +1131,24 @@ test('Azar Javaher tickets include all seven fiscal evaluations after sheet relo
   assert.equal(profile.data.tickets.count,7);
   assert.equal(profile.data.finalComponents.ticket,60);
 });
+
+test('Azar Mohadeseh tickets include the boundary and zero score after import', () => {
+  const XLSX=require('xlsx');
+  const dir=path.join(__dirname,'..','..','Azar Data');
+  const file=fs.readdirSync(dir).find(f=>f.startsWith('QC _ Ticket'));
+  const book=XLSX.readFile(path.join(dir,file)), sheet=book.Sheets.Evaluations;
+  const grid=XLSX.utils.sheet_to_json(sheet,{header:1,defval:''});
+  const range=grid.findIndex(row=>row.includes('نام کارشناس') && row.includes('نمره نهایی'));
+  const rows=XLSX.utils.sheet_to_json(sheet,{range}).filter(r=>r['نام کارشناس']==='محدثه کریمی');
+  const {context,spreadsheet}=createAppsScriptContext(); context.setupStandaloneApp_(); useTestAdmin(context);
+  spreadsheet.getSheetByName('Tickets').simulateDateCoercion=true;
+  const upload=context.crmqcApi('POST','/api/calls/files',{files:[{name:file,kind:'ticket',rows}],mode:'append'});
+  assert.equal(upload.data.results[0].count,7);
+  context.invalidateTabCache_();
+  const prof=context.crmqcApi('GET','/api/portfolio?ident='+encodeURIComponent('محدثه کریمی')+'&from=1405/08/19&to=1405/09/19',{});
+  assert.equal(prof.status,200,JSON.stringify(prof.data));
+  assert.equal(prof.data.tickets.count,4);
+  assert.equal(prof.data.finalComponents.ticket,53.33);
+  assert.ok(prof.data.tickets.rows.some(r=>r.reviewDate==='1405/08/19' && r.score===100));
+  assert.ok(prof.data.tickets.rows.some(r=>r.reviewDate==='1405/09/01' && r.score===0));
+});
