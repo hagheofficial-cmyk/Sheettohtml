@@ -2416,10 +2416,11 @@ function parseAuxiliaryRows(rows, kind, filename, agents) {
     const resolved = resolveExpert(agents || [], name);
     const score = C.normalizeScore(row['نمره نهایی']);
     const date = cleanQcDate(row[kind === 'ticket' ? 'تاریخ بررسی' : 'تاریخ ارزیابی']);
-    if (!name || resolved.ambiguous || score === null || !date || (kind === 'social' && String(row['وضعیت ارزیابی'] || '').trim() !== 'معتبر')) return;
+    if (!name || resolved.ambiguous || score === null || (kind === 'social' && String(row['وضعیت ارزیابی'] || '').trim() !== 'معتبر')) return;
     const r = { agentName: resolved.agent ? resolved.agent.name : name,
       team: cleanText(row['تیم کارشناس']), score, reviewDate: date, sourceFile: filename,
       evaluationId: filename + ':' + (index + 1), qcAgent: cleanText(row['کارشناس QC'] || row['کارشناس کنترل کیفیت']) };
+    if (!date && cleanText(row[kind === 'ticket' ? 'تاریخ بررسی' : 'تاریخ ارزیابی'])) r.sourceReviewDate = cleanText(row[kind === 'ticket' ? 'تاریخ بررسی' : 'تاریخ ارزیابی']);
     if (kind === 'ticket') {
       r.ticketCode = cleanText(row['کد یکتای تیکت']); r.ticketDate = cleanQcDate(row['تاریخ ایجاد تیکت']);
       r.q1 = C.normalizeTri(row['پپیگیری صحیح و رسیدگی تا مشخص‌شدن نتیجه']);
@@ -3090,7 +3091,7 @@ window.QC_SEED = {"version":2,"agents":[{"id":1,"ext":3073,"name":"مبینا س
         var value = sourceKey == null ? '' : C.normalizeTri(source[sourceKey]);
         return { key: key, label: P.NEW_CRITERIA[key] || P.labelOf(r.formType, key), value: value };
       }).filter(function (v) { return v.value === 0 || v.value === 1; });
-      if (values.length) situationalRows.push({ formType:r.formType, leadName:r.leadName, leadPhone:r.leadPhone, date:r.callDate || r.reviewDate, values:values });
+      if (values.length) situationalRows.push({ formType:r.formType, leadName:r.leadName, leadPhone:r.leadPhone, date:r.callDate || r.reviewDate, reviewDate:r.reviewDate || '', callDate:r.callDate || '', values:values });
     });
     var presentSituation = new Set(situationalRows.flatMap(function (row) { return row.values.map(function (value) { return value.key; }); }));
     var missingSituational = entries.length === 1 && entries[0].counts ? files[0].elements.filter(function (key) { return entries[0].counts[key] > 0 && !presentSituation.has(key); }).map(function (key) { return P.NEW_CRITERIA[key] || key; }) : [];
@@ -11487,7 +11488,7 @@ async function render(root, arg) {
       <thead>${columns.length ? `<tr><th class="profile-legend-head" colspan="${weights.length}"><div class="profile-criterion-legend">${columns.map((col, i) => `<span class="profile-legend-item"><b>${fa(i + 1)}</b> ${esc(col.label)}${multipleGroups ? ` <small>(${esc(col.form)}${col.team ? ' · ' + esc(QCParse.displayTeam(col.team)) : ''})</small>` : ''}</span>`).join('')}</div></th></tr>` : ''}
       <tr><th>تاریخ بررسی</th><th>لید و شماره تماس</th><th>فرم</th><th>کارشناس QC</th><th>نمره</th>${columns.map((col, i) => `<th class="profile-criterion-head" title="${esc(col.label)} — ${esc(col.form)}${col.team ? ' · ' + esc(QCParse.displayTeam(col.team)) : ''}"><span aria-hidden="true">${fa(i + 1)}</span><span class="profile-visually-hidden"> ${esc(col.label)} (${esc(col.form)}${col.team ? ' · ' + esc(QCParse.displayTeam(col.team)) : ''})</span></th>`).join('')}<th>ردلاین</th><th>زمان تماس</th><th>کامنت QC</th></tr></thead>
       <tbody>${historyCalls.map((row, index) => `<tr id="pCallDetails-${index}" class="profile-call-row">
-          <td dir="ltr">${esc(fa(row.reviewDate || '—'))}</td>
+          <td><span dir="ltr">${fa(row.reviewDate || '—')}</span>${row.callDate ? `<div class="cell-sub">تاریخ تماس: <span dir="ltr">${fa(row.callDate)}</span></div>` : ''}</td>
           <td class="cell-main">${esc(row.leadName || '—')}<div class="cell-sub" dir="ltr">${esc(row.leadPhone || '—')}</div></td>
           <td>${esc(FORM_TYPE_FA[row.formType] || row.formType || '—')}</td>
           <td>${esc(row.qcAgent || '—')}</td><td>${scorePill(row.score)}</td>
@@ -11623,9 +11624,9 @@ async function render(root, arg) {
 
   function situationalCard(d) {
     const rows = d.situationalRows || [];
-    const body = rows.map(r => `<tr><td>${esc(FORM_TYPE_FA[r.formType] || r.formType)}</td><td>${esc(r.leadName || '—')}</td><td dir="ltr">${esc(r.leadPhone || '—')}</td><td>${esc(r.date || '—')}</td><td>${r.values.map(v => `${esc(v.label)} (${esc(v.key)}): <b>${fa(v.value)}</b>`).join(' ؛ ')}</td></tr>`).join('');
-    return `<div class="card" style="margin-bottom:16px"><div class="card-head"><div class="head-icon"><i class="fa-solid fa-list-check"></i></div><div><h3>جزئیات موقعیتی و شماره تماس‌ها</h3><div class="sub">فقط مقدارهای ثبت‌شده نمایش داده می‌شوند؛ ۱ رعایت شده و ۰ رعایت نشده است. فایل خلاصه به‌تنهایی شماره ندارد.</div></div></div>
-      <div class="table-wrap"><table class="tbl"><thead><tr><th>فرم</th><th>لید</th><th>شماره</th><th>تاریخ</th><th>ستون‌های موقعیتی</th></tr></thead><tbody>${body || '<tr><td colspan="5">داده موقعیتی شماره‌دار یافت نشد؛ فایل خام همان دوره را مجدداً بارگذاری کنید.</td></tr>'}</tbody></table></div>
+    const body = rows.map(r => `<tr><td>${esc(FORM_TYPE_FA[r.formType] || r.formType)}</td><td>${esc(r.leadName || '—')}</td><td dir="ltr">${esc(r.leadPhone || '—')}</td><td dir="ltr">${fa(r.reviewDate || '—')}</td><td dir="ltr">${fa(r.callDate || '—')}</td><td>${r.values.map(v => `${esc(v.label)} (${esc(v.key)}): <b>${fa(v.value)}</b>`).join(' ؛ ')}</td></tr>`).join('');
+    return `<div class="card" style="margin-bottom:16px"><div class="card-head"><div class="head-icon"><i class="fa-solid fa-list-check"></i></div><div><h3>جزئیات موقعیتی و شماره تماس‌ها</h3><div class="sub">فیلتر بر اساس تاریخ بررسی است، نه تاریخ تماس؛ این دو ممکن است متفاوت باشند. فقط مقدارهای ثبت‌شده نمایش داده می‌شوند؛ فایل خلاصه به‌تنهایی شماره ندارد.</div></div></div>
+      <div class="table-wrap"><table class="tbl"><thead><tr><th>فرم</th><th>لید</th><th>شماره</th><th>تاریخ بررسی (مبنای فیلتر)</th><th>تاریخ تماس</th><th>ستون‌های موقعیتی</th></tr></thead><tbody>${body || '<tr><td colspan="6">داده موقعیتی شماره‌دار یافت نشد؛ فایل خام همان دوره را مجدداً بارگذاری کنید.</td></tr>'}</tbody></table></div>
       ${!d.situationalSummaryMatched ? '<div class="note">برای تطبیق دقیق ستون‌ها و نمره موقعیتی، فایل score_calc را با بازه دقیق این گزارش بارگذاری کنید.</div>' : ''}
       ${(d.missingSituational || []).length ? `<div class="note">در خلاصه برای این المان‌ها امتیاز ثبت شده اما ردیف شماره‌دار در فایل خام یافت نشد: ${d.missingSituational.map(esc).join('، ')}. فایل خام همان دوره و فرم را بررسی کنید.</div>` : ''}</div>`;
   }
@@ -11973,7 +11974,7 @@ async function render(root) {
         <i class="fa-solid fa-circle-info"></i>
         <span><b>روش دوم (بدون آپلود):</b> فایل‌ها را مستقیم در پوشه‌ی <code style="direction:ltr">crm-qc/data/calls/</code> بگذار — سرور هر ۱۵ ثانیه خودکار جارو می‌کند.</span>
       </div>` : ''}
-      <div class="note" style="margin:0">برای به‌روزرسانی فایل هم‌نام، در پنجره تأیید «جایگزینی» را انتخاب کنید؛ افزودن، ردیف‌های قبلی را تغییر نمی‌دهد. برای فایل‌های score_calc، ابتدا بازه دقیق آن فایل را در فیلتر تاریخ بالای صفحه انتخاب کنید. فایل‌های ارزیابی تیکت و پیام‌رسان نیز از شیت Evaluations خوانده می‌شوند؛ ردیف‌های ناقص و پیام‌رسان نامعتبر وارد نمی‌شوند.</div>
+      <div class="note" style="margin:0">برای به‌روزرسانی فایل هم‌نام، در پنجره تأیید «جایگزینی» را انتخاب کنید؛ افزودن، ردیف‌های قبلی را تغییر نمی‌دهد. برای فایل‌های score_calc، ابتدا بازه دقیق آن فایل را در فیلتر تاریخ بالای صفحه انتخاب کنید. فایل‌های ارزیابی تیکت و پیام‌رسان نیز از شیت Evaluations خوانده می‌شوند؛ ردیف بدون نام یا نمره معتبر و پیام‌رسان نامعتبر وارد نمی‌شود؛ ردیف بدون تاریخ بررسی در همه تاریخ‌ها حفظ و برای اصلاح علامت‌گذاری می‌شود.</div>
       <div class="field"><label>تیم مقصد برای نام‌های ثبت‌نشده (اختیاری)</label><select class="input" id="importTeam"><option value="">بر اساس مدیریت کارشناسان؛ بدون انتساب حدسی</option>${(App.state.teams||[]).map(team=>`<option value="${esc(team)}">${esc(QCParse.displayTeam(team))}</option>`).join('')}</select><small style="color:var(--muted)">فقط نام‌های ثبت‌نشده به این تیم منتسب می‌شوند؛ تیم کارشناسان شناخته‌شده از مدیریت خوانده می‌شود.</small></div>
       <div id="filesList" style="font-size:12px"></div>
     </div>
@@ -12221,10 +12222,13 @@ async function render(root) {
       return;
     }
     if(!root.isConnected)return;
-    const mode = await UI.confirmImport('ورود اکسل ریت', payload.map(f=>f.name+' — '+f.previewType+' — '+f.rows.length+' ردیف').join(' | '), 'فایل خلاصه موقعیتی برای بازه انتخاب‌شده در بالای صفحه ذخیره می‌شود. در حالت جایگزینی، فقط ردیف‌های فایل هم‌نام جایگزین می‌شوند؛ سایر منابع محفوظ‌اند.');
+    const hasSummary = payload.some(f => f.previewType === 'خلاصه المان موقعیتی');
+    const summaryRange = {from:App.dateRange.from,to:App.dateRange.to};
+    const summaryWarning = hasSummary ? (' فایل score_calc تاریخ ردیفی ندارد؛ سیستم نمی‌تواند دوره واقعی آن را تشخیص دهد. دوره انتخاب‌شده: از ' + (summaryRange.from || 'نامشخص') + ' تا ' + (summaryRange.to || 'نامشخص') + '. فقط اگر فایل واقعاً متعلق به همین دوره است ادامه دهید.') : '';
+    const mode = await UI.confirmImport('ورود اکسل ریت', payload.map(f=>f.name+' — '+f.previewType+' — '+f.rows.length+' ردیف').join(' | ') + summaryWarning, 'در حالت جایگزینی، فقط ردیف‌های فایل هم‌نام جایگزین می‌شوند؛ سایر منابع محفوظ‌اند.');
     if(!mode){resEl.innerHTML='ورود فایل لغو شد؛ داده‌ای تغییر نکرد.';return;}
     try {
-      const r = await api.post('/api/calls/files', { files: payload, mode, team: $('#importTeam',root).value, summaryRange: App.dateRange });
+      const r = await api.post('/api/calls/files', { files: payload, mode, team: $('#importTeam',root).value, summaryRange });
       if(!root.isConnected)return;
       const okF = (r.results || []).filter((x) => x.ok);
       const badF = (r.results || []).filter((x) => !x.ok);

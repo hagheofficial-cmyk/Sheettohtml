@@ -930,6 +930,8 @@ test('Apps Script: Azar calls, period summary and ticket/social survive sheet re
   assert.equal(prof.data.calls.rows[0].redline,1);
   assert.equal(prof.data.calls.rows[0].listeningTime,'150');
   assert.equal(prof.data.situationalRows[0].leadPhone,'09120000001');
+  assert.equal(prof.data.situationalRows[0].reviewDate,'1405/09/05');
+  assert.equal(prof.data.situationalRows[0].callDate,'1405/09/04');
   assert.equal(prof.data.situationalRows[0].values[0].value,0);
   const mismatch = context.crmqcApi('GET','/api/portfolio?ident='+encodeURIComponent(name)+'&from=1405/09/02&to='+to,{});
   assert.equal(mismatch.data.finalScore,60);
@@ -959,11 +961,12 @@ test('Apps Script receives all six Azar workbooks and persists independent categ
   const response = context.crmqcApi('POST','/api/calls/files',{files,mode:'append',summaryRange:{from:'1405/08/21',to:'1405/09/20'}});
   assert.equal(response.status,200,JSON.stringify(response.data));
   assert.ok(response.data.results.every(r=>r.ok),JSON.stringify(response.data.results));
-  assert.deepEqual(Array.from(response.data.results,r=>r.count),[611,895,24,43,679,987]);
+  assert.deepEqual(Array.from(response.data.results,r=>r.count),[611,895,24,43,680,987]);
   context.invalidateTabCache_();
   const snapshot = context.crmqcApi('GET','/api/data/status',{});
   assert.equal(snapshot.status,200);
   assert.equal(snapshot.data.undated.calls,0);
+  assert.equal(snapshot.data.undated.tickets,1);
   assert.equal(context.crmqcApi('GET','/api/calls',{}).data.count,1506);
   assert.equal(context.crmqcApi('GET','/api/calls',{}).data.meta.situationalFiles.length,2);
   const inventory = context.crmqcApi('GET','/api/data/status',{}).data.sourceFiles;

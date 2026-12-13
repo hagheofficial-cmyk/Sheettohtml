@@ -69,7 +69,7 @@ async function render(root) {
         <i class="fa-solid fa-circle-info"></i>
         <span><b>روش دوم (بدون آپلود):</b> فایل‌ها را مستقیم در پوشه‌ی <code style="direction:ltr">crm-qc/data/calls/</code> بگذار — سرور هر ۱۵ ثانیه خودکار جارو می‌کند.</span>
       </div>` : ''}
-      <div class="note" style="margin:0">برای به‌روزرسانی فایل هم‌نام، در پنجره تأیید «جایگزینی» را انتخاب کنید؛ افزودن، ردیف‌های قبلی را تغییر نمی‌دهد. برای فایل‌های score_calc، ابتدا بازه دقیق آن فایل را در فیلتر تاریخ بالای صفحه انتخاب کنید. فایل‌های ارزیابی تیکت و پیام‌رسان نیز از شیت Evaluations خوانده می‌شوند؛ ردیف‌های ناقص و پیام‌رسان نامعتبر وارد نمی‌شوند.</div>
+      <div class="note" style="margin:0">برای به‌روزرسانی فایل هم‌نام، در پنجره تأیید «جایگزینی» را انتخاب کنید؛ افزودن، ردیف‌های قبلی را تغییر نمی‌دهد. برای فایل‌های score_calc، ابتدا بازه دقیق آن فایل را در فیلتر تاریخ بالای صفحه انتخاب کنید. فایل‌های ارزیابی تیکت و پیام‌رسان نیز از شیت Evaluations خوانده می‌شوند؛ ردیف بدون نام یا نمره معتبر و پیام‌رسان نامعتبر وارد نمی‌شود؛ ردیف بدون تاریخ بررسی در همه تاریخ‌ها حفظ و برای اصلاح علامت‌گذاری می‌شود.</div>
       <div class="field"><label>تیم مقصد برای نام‌های ثبت‌نشده (اختیاری)</label><select class="input" id="importTeam"><option value="">بر اساس مدیریت کارشناسان؛ بدون انتساب حدسی</option>${(App.state.teams||[]).map(team=>`<option value="${esc(team)}">${esc(QCParse.displayTeam(team))}</option>`).join('')}</select><small style="color:var(--muted)">فقط نام‌های ثبت‌نشده به این تیم منتسب می‌شوند؛ تیم کارشناسان شناخته‌شده از مدیریت خوانده می‌شود.</small></div>
       <div id="filesList" style="font-size:12px"></div>
     </div>
@@ -317,10 +317,13 @@ async function render(root) {
       return;
     }
     if(!root.isConnected)return;
-    const mode = await UI.confirmImport('ورود اکسل ریت', payload.map(f=>f.name+' — '+f.previewType+' — '+f.rows.length+' ردیف').join(' | '), 'فایل خلاصه موقعیتی برای بازه انتخاب‌شده در بالای صفحه ذخیره می‌شود. در حالت جایگزینی، فقط ردیف‌های فایل هم‌نام جایگزین می‌شوند؛ سایر منابع محفوظ‌اند.');
+    const hasSummary = payload.some(f => f.previewType === 'خلاصه المان موقعیتی');
+    const summaryRange = {from:App.dateRange.from,to:App.dateRange.to};
+    const summaryWarning = hasSummary ? (' فایل score_calc تاریخ ردیفی ندارد؛ سیستم نمی‌تواند دوره واقعی آن را تشخیص دهد. دوره انتخاب‌شده: از ' + (summaryRange.from || 'نامشخص') + ' تا ' + (summaryRange.to || 'نامشخص') + '. فقط اگر فایل واقعاً متعلق به همین دوره است ادامه دهید.') : '';
+    const mode = await UI.confirmImport('ورود اکسل ریت', payload.map(f=>f.name+' — '+f.previewType+' — '+f.rows.length+' ردیف').join(' | ') + summaryWarning, 'در حالت جایگزینی، فقط ردیف‌های فایل هم‌نام جایگزین می‌شوند؛ سایر منابع محفوظ‌اند.');
     if(!mode){resEl.innerHTML='ورود فایل لغو شد؛ داده‌ای تغییر نکرد.';return;}
     try {
-      const r = await api.post('/api/calls/files', { files: payload, mode, team: $('#importTeam',root).value, summaryRange: App.dateRange });
+      const r = await api.post('/api/calls/files', { files: payload, mode, team: $('#importTeam',root).value, summaryRange });
       if(!root.isConnected)return;
       const okF = (r.results || []).filter((x) => x.ok);
       const badF = (r.results || []).filter((x) => !x.ok);

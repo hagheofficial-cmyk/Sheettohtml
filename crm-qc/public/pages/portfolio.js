@@ -342,7 +342,7 @@ async function render(root, arg) {
       <thead>${columns.length ? `<tr><th class="profile-legend-head" colspan="${weights.length}"><div class="profile-criterion-legend">${columns.map((col, i) => `<span class="profile-legend-item"><b>${fa(i + 1)}</b> ${esc(col.label)}${multipleGroups ? ` <small>(${esc(col.form)}${col.team ? ' · ' + esc(QCParse.displayTeam(col.team)) : ''})</small>` : ''}</span>`).join('')}</div></th></tr>` : ''}
       <tr><th>تاریخ بررسی</th><th>لید و شماره تماس</th><th>فرم</th><th>کارشناس QC</th><th>نمره</th>${columns.map((col, i) => `<th class="profile-criterion-head" title="${esc(col.label)} — ${esc(col.form)}${col.team ? ' · ' + esc(QCParse.displayTeam(col.team)) : ''}"><span aria-hidden="true">${fa(i + 1)}</span><span class="profile-visually-hidden"> ${esc(col.label)} (${esc(col.form)}${col.team ? ' · ' + esc(QCParse.displayTeam(col.team)) : ''})</span></th>`).join('')}<th>ردلاین</th><th>زمان تماس</th><th>کامنت QC</th></tr></thead>
       <tbody>${historyCalls.map((row, index) => `<tr id="pCallDetails-${index}" class="profile-call-row">
-          <td dir="ltr">${esc(fa(row.reviewDate || '—'))}</td>
+          <td><span dir="ltr">${fa(row.reviewDate || '—')}</span>${row.callDate ? `<div class="cell-sub">تاریخ تماس: <span dir="ltr">${fa(row.callDate)}</span></div>` : ''}</td>
           <td class="cell-main">${esc(row.leadName || '—')}<div class="cell-sub" dir="ltr">${esc(row.leadPhone || '—')}</div></td>
           <td>${esc(FORM_TYPE_FA[row.formType] || row.formType || '—')}</td>
           <td>${esc(row.qcAgent || '—')}</td><td>${scorePill(row.score)}</td>
@@ -478,9 +478,9 @@ async function render(root, arg) {
 
   function situationalCard(d) {
     const rows = d.situationalRows || [];
-    const body = rows.map(r => `<tr><td>${esc(FORM_TYPE_FA[r.formType] || r.formType)}</td><td>${esc(r.leadName || '—')}</td><td dir="ltr">${esc(r.leadPhone || '—')}</td><td>${esc(r.date || '—')}</td><td>${r.values.map(v => `${esc(v.label)} (${esc(v.key)}): <b>${fa(v.value)}</b>`).join(' ؛ ')}</td></tr>`).join('');
-    return `<div class="card" style="margin-bottom:16px"><div class="card-head"><div class="head-icon"><i class="fa-solid fa-list-check"></i></div><div><h3>جزئیات موقعیتی و شماره تماس‌ها</h3><div class="sub">فقط مقدارهای ثبت‌شده نمایش داده می‌شوند؛ ۱ رعایت شده و ۰ رعایت نشده است. فایل خلاصه به‌تنهایی شماره ندارد.</div></div></div>
-      <div class="table-wrap"><table class="tbl"><thead><tr><th>فرم</th><th>لید</th><th>شماره</th><th>تاریخ</th><th>ستون‌های موقعیتی</th></tr></thead><tbody>${body || '<tr><td colspan="5">داده موقعیتی شماره‌دار یافت نشد؛ فایل خام همان دوره را مجدداً بارگذاری کنید.</td></tr>'}</tbody></table></div>
+    const body = rows.map(r => `<tr><td>${esc(FORM_TYPE_FA[r.formType] || r.formType)}</td><td>${esc(r.leadName || '—')}</td><td dir="ltr">${esc(r.leadPhone || '—')}</td><td dir="ltr">${fa(r.reviewDate || '—')}</td><td dir="ltr">${fa(r.callDate || '—')}</td><td>${r.values.map(v => `${esc(v.label)} (${esc(v.key)}): <b>${fa(v.value)}</b>`).join(' ؛ ')}</td></tr>`).join('');
+    return `<div class="card" style="margin-bottom:16px"><div class="card-head"><div class="head-icon"><i class="fa-solid fa-list-check"></i></div><div><h3>جزئیات موقعیتی و شماره تماس‌ها</h3><div class="sub">فیلتر بر اساس تاریخ بررسی است، نه تاریخ تماس؛ این دو ممکن است متفاوت باشند. فقط مقدارهای ثبت‌شده نمایش داده می‌شوند؛ فایل خلاصه به‌تنهایی شماره ندارد.</div></div></div>
+      <div class="table-wrap"><table class="tbl"><thead><tr><th>فرم</th><th>لید</th><th>شماره</th><th>تاریخ بررسی (مبنای فیلتر)</th><th>تاریخ تماس</th><th>ستون‌های موقعیتی</th></tr></thead><tbody>${body || '<tr><td colspan="6">داده موقعیتی شماره‌دار یافت نشد؛ فایل خام همان دوره را مجدداً بارگذاری کنید.</td></tr>'}</tbody></table></div>
       ${!d.situationalSummaryMatched ? '<div class="note">برای تطبیق دقیق ستون‌ها و نمره موقعیتی، فایل score_calc را با بازه دقیق این گزارش بارگذاری کنید.</div>' : ''}
       ${(d.missingSituational || []).length ? `<div class="note">در خلاصه برای این المان‌ها امتیاز ثبت شده اما ردیف شماره‌دار در فایل خام یافت نشد: ${d.missingSituational.map(esc).join('، ')}. فایل خام همان دوره و فرم را بررسی کنید.</div>` : ''}</div>`;
   }

@@ -473,7 +473,7 @@
         var value = sourceKey == null ? '' : C.normalizeTri(source[sourceKey]);
         return { key: key, label: P.NEW_CRITERIA[key] || P.labelOf(r.formType, key), value: value };
       }).filter(function (v) { return v.value === 0 || v.value === 1; });
-      if (values.length) situationalRows.push({ formType:r.formType, leadName:r.leadName, leadPhone:r.leadPhone, date:r.callDate || r.reviewDate, values:values });
+      if (values.length) situationalRows.push({ formType:r.formType, leadName:r.leadName, leadPhone:r.leadPhone, date:r.callDate || r.reviewDate, reviewDate:r.reviewDate || '', callDate:r.callDate || '', values:values });
     });
     var presentSituation = new Set(situationalRows.flatMap(function (row) { return row.values.map(function (value) { return value.key; }); }));
     var missingSituational = entries.length === 1 && entries[0].counts ? files[0].elements.filter(function (key) { return entries[0].counts[key] > 0 && !presentSituation.has(key); }).map(function (key) { return P.NEW_CRITERIA[key] || key; }) : [];

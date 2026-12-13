@@ -279,10 +279,11 @@ function parseAuxiliaryRows(rows, kind, filename, agents) {
     const resolved = resolveExpert(agents || [], name);
     const score = C.normalizeScore(row['نمره نهایی']);
     const date = cleanQcDate(row[kind === 'ticket' ? 'تاریخ بررسی' : 'تاریخ ارزیابی']);
-    if (!name || resolved.ambiguous || score === null || !date || (kind === 'social' && String(row['وضعیت ارزیابی'] || '').trim() !== 'معتبر')) return;
+    if (!name || resolved.ambiguous || score === null || (kind === 'social' && String(row['وضعیت ارزیابی'] || '').trim() !== 'معتبر')) return;
     const r = { agentName: resolved.agent ? resolved.agent.name : name,
       team: cleanText(row['تیم کارشناس']), score, reviewDate: date, sourceFile: filename,
       evaluationId: filename + ':' + (index + 1), qcAgent: cleanText(row['کارشناس QC'] || row['کارشناس کنترل کیفیت']) };
+    if (!date && cleanText(row[kind === 'ticket' ? 'تاریخ بررسی' : 'تاریخ ارزیابی'])) r.sourceReviewDate = cleanText(row[kind === 'ticket' ? 'تاریخ بررسی' : 'تاریخ ارزیابی']);
     if (kind === 'ticket') {
       r.ticketCode = cleanText(row['کد یکتای تیکت']); r.ticketDate = cleanQcDate(row['تاریخ ایجاد تیکت']);
       r.q1 = C.normalizeTri(row['پپیگیری صحیح و رسیدگی تا مشخص‌شدن نتیجه']);

@@ -315,3 +315,16 @@ test('bulk image ZIP reports individual failures instead of silently omitting th
   assert.ok(files.some(x=>x.name==='خطاهای خروجی.txt' && x.data.includes('رندر ناموفق')));
   assert.ok($('#bulkProgress').textContent.includes('خطا'));
 });
+
+test('portfolio clearly distinguishes review date from the call date', async t => {
+  const data=fixture(); data.callFeedbacks[0].callDate='1405/06/19';
+  data.callFeedbacks[0].situationalElements={cta_and_follow_up:1};
+  const {w,dom}=browser('public',data); t.after(()=>dom.window.close());
+  await w.App.boot(); w.App.bindDateRangeUI(); await w.App.setDateRange({from:'1405/06/20',to:'1405/06/20'}); await go(w,'portfolio');
+  w.document.querySelector('#pAll tbody tr[data-name="کارشناس الف"]').click();
+  await settle();await settle();
+  const text=w.document.querySelector('#pBody').textContent;
+  assert.ok(text.includes('تاریخ بررسی (مبنای فیلتر)'));
+  assert.ok(text.includes('تاریخ تماس'));
+  assert.ok(text.includes('۱۴۰۵/۰۶/۱۹'));assert.ok(text.includes('۱۴۰۵/۰۶/۲۰'));
+});
