@@ -1105,3 +1105,29 @@ test('Azar Shida call evaluations survive Apps Script upload and appear in fisca
   const shida=Array.from(profile.data.calls.rows).filter(r=>r.qcAgent.includes('شیدا'));
   assert.deepEqual(shida.map(r=>r.score).sort((a,b)=>a-b),[90,90,100,100]);
 });
+
+test('Azar Javaher tickets include all seven fiscal evaluations after sheet reload and replacement', () => {
+  const XLSX=require('xlsx');
+  const dir=path.join(__dirname,'..','..','Azar Data');
+  const file=fs.readdirSync(dir).find(f=>f.startsWith('QC _ Ticket'));
+  const book=XLSX.readFile(path.join(dir,file)), sheet=book.Sheets.Evaluations;
+  const grid=XLSX.utils.sheet_to_json(sheet,{header:1,defval:''});
+  const range=grid.findIndex(row=>row.includes('نام کارشناس') && row.includes('نمره نهایی'));
+  const rows=XLSX.utils.sheet_to_json(sheet,{range}).filter(r=>r['نام کارشناس']==='جواهر باکودزفولی');
+  const {context,spreadsheet}=createAppsScriptContext(); context.setupStandaloneApp_(); useTestAdmin(context);
+  spreadsheet.getSheetByName('Tickets').simulateDateCoercion=true;
+  const upload=mode=>context.crmqcApi('POST','/api/calls/files',{files:[{name:file,kind:'ticket',rows}],mode});
+  assert.equal(upload('append').data.results[0].count,11);
+  context.invalidateTabCache_();
+  assert.equal(upload('replace').data.results[0].count,11);
+  context.invalidateTabCache_();
+  const data=context.crmqcApi('GET','/api/read-model',{}).data;
+  const matched=data.tickets.filter(r=>r.agentName==='جواهر باکودزفولی' && context.window.QCReports.inRange(r.reviewDate,'1405/08/19','1405/09/19'));
+  assert.equal(matched.length,7);
+  assert.equal(matched.reduce((sum,r)=>sum+r.score,0)/matched.length,60);
+  assert.equal(matched.filter(r=>r.score===0).length,2);
+  const profile=context.crmqcApi('GET','/api/portfolio?ident='+encodeURIComponent('جواهر باکودزفولی')+'&from=1405/08/19&to=1405/09/19',{});
+  assert.equal(profile.status,200,JSON.stringify(profile.data));
+  assert.equal(profile.data.tickets.count,7);
+  assert.equal(profile.data.finalComponents.ticket,60);
+});
