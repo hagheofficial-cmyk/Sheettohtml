@@ -275,7 +275,12 @@
     var effectiveWeights = Object.fromEntries(Object.keys(weights).map(function (key) { return [key, present.includes(key) ? C.round2(weights[key] * 100 / denominator) : null]; }));
     var situationalIssue = forms.length > 1 ? 'چند فرم تماس متفاوت است؛ خلاصه موقعیتی به‌صورت خودکار انتخاب نشده' :
       !from || !to ? 'بازه دقیق خلاصه موقعیتی انتخاب نشده' : !preferredForm ? 'فرم موقعیتی کارشناس مشخص نیست' :
-      files.length !== 1 ? 'فایل خلاصه موقعیتی مطابق تیم و بازه انتخابی یافت نشد' : entries.length > 1 ? 'نام کارشناس در خلاصه موقعیتی تکراری یا مبهم است' : '';
+      files.length !== 1 ? (function () {
+        var alternatives=((data.callImport || {}).situationalFiles || []).filter(function (f) { return preferredForm && f.team === preferredForm; });
+        var ranges=alternatives.map(function (f) { return (f.from || 'نامشخص') + ' تا ' + (f.to || 'نامشخص'); }).slice(0,3);
+        return files.length > 1 ? 'چند خلاصه برای همین تیم و بازه وجود دارد؛ انتخاب خودکار امن نیست' :
+          'خلاصه موقعیتی مطابق این بازه یافت نشد' + (ranges.length ? '؛ بازه خلاصه ثبت‌شده: ' + ranges.join('، ') + '؛ در مرکز داده ماه مالی آن را بررسی کنید' : '؛ فایل خلاصه این تیم وارد نشده است');
+      })() : entries.length > 1 ? 'نام کارشناس در خلاصه موقعیتی تکراری یا مبهم است' : entries.length === 0 ? 'نام کارشناس در خلاصه این دوره یافت نشد یا تطبیق آن مبهم است' : '';
     return { files: files, entries: entries, components: components, effectiveWeights: effectiveWeights, situationalIssue: situationalIssue, finalScore: finalScore };
   }
 
@@ -466,7 +471,7 @@
     var files = weighted.files, entries = weighted.entries, components = weighted.components, finalScore = weighted.finalScore;
     var situationalRows = [];
     Ph.forEach(function (r) {
-      var keys = files.length === 1 && r.formType === files[0].team ? files[0].elements : (P.SITUATIONAL_KEYS[r.formType] || []);
+      var keys = files.length === 1 && r.formType === files[0].team && Array.isArray(files[0].elements) ? files[0].elements : (P.SITUATIONAL_KEYS[r.formType] || []);
       var source = r.situationalElements || r.elements || {};
       var values = keys.map(function (key) {
         var sourceKey = Object.keys(source).find(function (k) { return k.toLowerCase() === key.toLowerCase(); });
@@ -476,7 +481,7 @@
       if (values.length) situationalRows.push({ formType:r.formType, leadName:r.leadName, leadPhone:r.leadPhone, date:r.callDate || r.reviewDate, reviewDate:r.reviewDate || '', callDate:r.callDate || '', values:values });
     });
     var presentSituation = new Set(situationalRows.flatMap(function (row) { return row.values.map(function (value) { return value.key; }); }));
-    var missingSituational = entries.length === 1 && entries[0].counts ? files[0].elements.filter(function (key) { return entries[0].counts[key] > 0 && !presentSituation.has(key); }).map(function (key) { return P.NEW_CRITERIA[key] || key; }) : [];
+    var missingSituational = entries.length === 1 && entries[0].counts && Array.isArray(files[0].elements) ? files[0].elements.filter(function (key) { return entries[0].counts[key] > 0 && !presentSituation.has(key); }).map(function (key) { return P.NEW_CRITERIA[key] || key; }) : [];
     return {
       agent: a, finalScore: finalScore, finalComponents: components, finalWeights: weighted.effectiveWeights, situationalIssue: weighted.situationalIssue, situationalRows: situationalRows, missingSituational: missingSituational,
       situationalSummaryMatched: entries.length === 1,

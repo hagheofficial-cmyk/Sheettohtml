@@ -328,3 +328,18 @@ test('portfolio clearly distinguishes review date from the call date', async t =
   assert.ok(text.includes('تاریخ تماس'));
   assert.ok(text.includes('۱۴۰۵/۰۶/۱۹'));assert.ok(text.includes('۱۴۰۵/۰۶/۲۰'));
 });
+
+test('data center lets user explicitly reassign an existing summary to the corrected fiscal month', async t=>{
+  const data=fixture();
+  data.callImport={situationalFiles:[{name:'score_calc.xlsx',team:'tele',from:'1405/08/19',to:'1405/09/19',elements:[],entries:[{name:'کارشناس الف',score:84.36}]}]};
+  const {w,dom}=browser('public',data); t.after(()=>dom.window.close());w.confirm=()=>true;
+  await w.App.boot(); w.App.bindDateRangeUI(); await go(w,'data'); await settle();
+  const $=s=>w.document.querySelector(s);
+  assert.ok($('#summaryMoveSource').textContent.includes('score_calc.xlsx'));
+  $('#summaryMoveSource').value='0';$('#summaryMoveTarget').value='auto-1405-09';
+  $('#summaryMoveSave').click();for(let i=0;i<8;i++)await settle();
+  const dataAfter=await w.LocalApi.get('/api/read-model');
+  assert.equal(dataAfter.callImport.situationalFiles[0].from,'1405/08/20');
+  assert.equal(dataAfter.callImport.situationalFiles[0].entries[0].score,84.36);
+  assert.ok($('#summaryMoveSource').textContent.includes('1405/08/20'));
+});

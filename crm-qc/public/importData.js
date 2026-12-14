@@ -144,6 +144,21 @@ function auxiliary(db, incoming, kind, mode, sourceFile) {
   db.seq[kind] = resequence(db[field], db.seq[kind]);
   return merged.counts;
 }
+// Explicitly relabel a previously imported undated score summary; never guess
+// its true period and never overwrite another period's summary.
+function moveSituationalSummary(db, source, target) {
+  const files = ((db.callImport || {}).situationalFiles || []);
+  const from = C.parseDate(target && target.from), to = C.parseDate(target && target.to);
+  if (!from || !to || C.jalaliCmp(from,to) > 0) fail('بازه مقصد معتبر نیست');
+  const start=C.formatJalali(from), end=C.formatJalali(to);
+  const matches=files.filter(f=>f.name===source.name && f.team===source.team && f.from===source.from && f.to===source.to);
+  if(matches.length!==1) fail('خلاصه انتخاب‌شده پیدا نشد یا تکراری است؛ صفحه را تازه‌سازی کنید');
+  const file=matches[0];
+  if(files.some(f=>f!==file && f.team===file.team && f.from===start && f.to===end)) fail('برای این تیم و ماه مالی خلاصه دیگری ثبت شده است؛ هیچ فایلی تغییر نکرد');
+  file.from=start; file.to=end;
+  return {ok:true,name:file.name,team:file.team,from:start,to:end,count:(file.entries||[]).length};
+}
+
 // Reconcile only unambiguous ticket identities. No records, scores or comments
 // are added or removed; preview decisions are checked again before applying.
 function evaluationDateAudit(db, incoming, expected, kind) {
@@ -191,5 +206,5 @@ function evaluationDateAudit(db, incoming, expected, kind) {
 
 function ticketDateAudit(db, incoming, expected) { return evaluationDateAudit(db, incoming, expected, 'ticket'); }
 function socialDateAudit(db, incoming, expected) { return evaluationDateAudit(db, incoming, expected, 'social'); }
-return { requireMode, restore, calls, auxiliary, ticketDateAudit, socialDateAudit, mergeRows, validateBackup, semantic, stable };
+return { requireMode, restore, calls, auxiliary, moveSituationalSummary, ticketDateAudit, socialDateAudit, mergeRows, validateBackup, semantic, stable };
 });

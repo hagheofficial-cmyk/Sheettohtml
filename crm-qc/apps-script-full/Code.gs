@@ -1158,7 +1158,12 @@ return {
     var effectiveWeights = Object.fromEntries(Object.keys(weights).map(function (key) { return [key, present.includes(key) ? C.round2(weights[key] * 100 / denominator) : null]; }));
     var situationalIssue = forms.length > 1 ? 'چند فرم تماس متفاوت است؛ خلاصه موقعیتی به‌صورت خودکار انتخاب نشده' :
       !from || !to ? 'بازه دقیق خلاصه موقعیتی انتخاب نشده' : !preferredForm ? 'فرم موقعیتی کارشناس مشخص نیست' :
-      files.length !== 1 ? 'فایل خلاصه موقعیتی مطابق تیم و بازه انتخابی یافت نشد' : entries.length > 1 ? 'نام کارشناس در خلاصه موقعیتی تکراری یا مبهم است' : '';
+      files.length !== 1 ? (function () {
+        var alternatives=((data.callImport || {}).situationalFiles || []).filter(function (f) { return preferredForm && f.team === preferredForm; });
+        var ranges=alternatives.map(function (f) { return (f.from || 'نامشخص') + ' تا ' + (f.to || 'نامشخص'); }).slice(0,3);
+        return files.length > 1 ? 'چند خلاصه برای همین تیم و بازه وجود دارد؛ انتخاب خودکار امن نیست' :
+          'خلاصه موقعیتی مطابق این بازه یافت نشد' + (ranges.length ? '؛ بازه خلاصه ثبت‌شده: ' + ranges.join('، ') + '؛ در مرکز داده ماه مالی آن را بررسی کنید' : '؛ فایل خلاصه این تیم وارد نشده است');
+      })() : entries.length > 1 ? 'نام کارشناس در خلاصه موقعیتی تکراری یا مبهم است' : entries.length === 0 ? 'نام کارشناس در خلاصه این دوره یافت نشد یا تطبیق آن مبهم است' : '';
     return { files: files, entries: entries, components: components, effectiveWeights: effectiveWeights, situationalIssue: situationalIssue, finalScore: finalScore };
   }
 
@@ -1349,7 +1354,7 @@ return {
     var files = weighted.files, entries = weighted.entries, components = weighted.components, finalScore = weighted.finalScore;
     var situationalRows = [];
     Ph.forEach(function (r) {
-      var keys = files.length === 1 && r.formType === files[0].team ? files[0].elements : (P.SITUATIONAL_KEYS[r.formType] || []);
+      var keys = files.length === 1 && r.formType === files[0].team && Array.isArray(files[0].elements) ? files[0].elements : (P.SITUATIONAL_KEYS[r.formType] || []);
       var source = r.situationalElements || r.elements || {};
       var values = keys.map(function (key) {
         var sourceKey = Object.keys(source).find(function (k) { return k.toLowerCase() === key.toLowerCase(); });
@@ -1359,7 +1364,7 @@ return {
       if (values.length) situationalRows.push({ formType:r.formType, leadName:r.leadName, leadPhone:r.leadPhone, date:r.callDate || r.reviewDate, reviewDate:r.reviewDate || '', callDate:r.callDate || '', values:values });
     });
     var presentSituation = new Set(situationalRows.flatMap(function (row) { return row.values.map(function (value) { return value.key; }); }));
-    var missingSituational = entries.length === 1 && entries[0].counts ? files[0].elements.filter(function (key) { return entries[0].counts[key] > 0 && !presentSituation.has(key); }).map(function (key) { return P.NEW_CRITERIA[key] || key; }) : [];
+    var missingSituational = entries.length === 1 && entries[0].counts && Array.isArray(files[0].elements) ? files[0].elements.filter(function (key) { return entries[0].counts[key] > 0 && !presentSituation.has(key); }).map(function (key) { return P.NEW_CRITERIA[key] || key; }) : [];
     return {
       agent: a, finalScore: finalScore, finalComponents: components, finalWeights: weighted.effectiveWeights, situationalIssue: weighted.situationalIssue, situationalRows: situationalRows, missingSituational: missingSituational,
       situationalSummaryMatched: entries.length === 1,
@@ -1937,6 +1942,21 @@ function auxiliary(db, incoming, kind, mode, sourceFile) {
   db.seq[kind] = resequence(db[field], db.seq[kind]);
   return merged.counts;
 }
+// Explicitly relabel a previously imported undated score summary; never guess
+// its true period and never overwrite another period's summary.
+function moveSituationalSummary(db, source, target) {
+  const files = ((db.callImport || {}).situationalFiles || []);
+  const from = C.parseDate(target && target.from), to = C.parseDate(target && target.to);
+  if (!from || !to || C.jalaliCmp(from,to) > 0) fail('بازه مقصد معتبر نیست');
+  const start=C.formatJalali(from), end=C.formatJalali(to);
+  const matches=files.filter(f=>f.name===source.name && f.team===source.team && f.from===source.from && f.to===source.to);
+  if(matches.length!==1) fail('خلاصه انتخاب‌شده پیدا نشد یا تکراری است؛ صفحه را تازه‌سازی کنید');
+  const file=matches[0];
+  if(files.some(f=>f!==file && f.team===file.team && f.from===start && f.to===end)) fail('برای این تیم و ماه مالی خلاصه دیگری ثبت شده است؛ هیچ فایلی تغییر نکرد');
+  file.from=start; file.to=end;
+  return {ok:true,name:file.name,team:file.team,from:start,to:end,count:(file.entries||[]).length};
+}
+
 // Reconcile only unambiguous ticket identities. No records, scores or comments
 // are added or removed; preview decisions are checked again before applying.
 function evaluationDateAudit(db, incoming, expected, kind) {
@@ -1984,7 +2004,7 @@ function evaluationDateAudit(db, incoming, expected, kind) {
 
 function ticketDateAudit(db, incoming, expected) { return evaluationDateAudit(db, incoming, expected, 'ticket'); }
 function socialDateAudit(db, incoming, expected) { return evaluationDateAudit(db, incoming, expected, 'social'); }
-return { requireMode, restore, calls, auxiliary, ticketDateAudit, socialDateAudit, mergeRows, validateBackup, semantic, stable };
+return { requireMode, restore, calls, auxiliary, moveSituationalSummary, ticketDateAudit, socialDateAudit, mergeRows, validateBackup, semantic, stable };
 });
 
 
@@ -3891,6 +3911,11 @@ function dispatch(method, url, body) {
   if (name === 'calls' && (id === 'files' || id === 'rescan' || id === 'dirstatus')) {
     if (id === 'files' && method === 'POST') {
       const QP = window.QCParse;
+      if (body.mode === 'reassign-situational') {
+        if (!body.source || !body.target) throw new Error('خلاصه و ماه مالی مقصد را انتخاب کنید');
+        const result = ImportData.moveSituationalSummary(db, body.source, body.target);
+        saveDb(); return result;
+      }
       const files = Array.isArray(body.files) ? body.files : (body.name && Array.isArray(body.rows) ? [body] : []);
       if (!files.length) throw new Error('فایلی دریافت نشد');
       if (['audit-ticket-dates','repair-ticket-dates','audit-social-dates','repair-social-dates'].includes(body.mode)) {

@@ -1227,3 +1227,26 @@ test('Azar Hasnavand tickets: repair shifted dates and distinguish the fiscal bo
   assert.equal(profile('1405/08/19').tickets.count,12);
   assert.equal(profile('1405/08/20').tickets.count,8);
 });
+
+test('Existing 19-to-19 summary can be explicitly reassigned to corrected fiscal month without reupload', () => {
+  const {context}=createAppsScriptContext(); context.setupStandaloneApp_(); useTestAdmin(context);
+  const a=context.crmqcApi('GET','/api/bootstrap',{}).data.agents[0], name=a.name;
+  const old={from:'1405/08/19',to:'1405/09/19'}, target={from:'1405/08/20',to:'1405/09/19'};
+  const files=[{name:'qc_acc.xlsx',rows:[{account_expert_name:name,form_created_date:'1405/09/05',score:80}]},
+    {name:'new_acc_score_calc.xlsx',summaryRange:old,rows:[{account_expert_name:name,calc_situational_score:60}]}];
+  assert.ok(context.crmqcApi('POST','/api/calls/files',{files,mode:'append'}).data.results.every(r=>r.ok));
+  context.invalidateTabCache_();
+  const query='/api/portfolio?ident='+encodeURIComponent(name)+'&from='+target.from+'&to='+target.to;
+  const before=context.crmqcApi('GET',query,{}).data;
+  assert.equal(before.finalComponents.call,80);assert.equal(before.finalComponents.situational,null);
+  assert.match(before.situationalIssue,/1405\/08\/19/);
+  const source={name:'new_acc_score_calc.xlsx',team:'account',...old};
+  const done=context.crmqcApi('POST','/api/calls/files',{mode:'reassign-situational',source,target});
+  assert.equal(done.status,200,JSON.stringify(done.data));
+  context.invalidateTabCache_();
+  const after=context.crmqcApi('GET',query,{}).data;
+  assert.equal(after.finalComponents.situational,60);assert.equal(after.finalComponents.call,80);
+  assert.equal(after.calls.count,1);
+  const stale=context.crmqcApi('POST','/api/calls/files',{mode:'reassign-situational',source,target});
+  assert.notEqual(stale.status,200);
+});

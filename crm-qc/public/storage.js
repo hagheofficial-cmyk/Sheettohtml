@@ -430,6 +430,11 @@ function dispatch(method, url, body) {
   if (name === 'calls' && (id === 'files' || id === 'rescan' || id === 'dirstatus')) {
     if (id === 'files' && method === 'POST') {
       const QP = window.QCParse;
+      if (body.mode === 'reassign-situational') {
+        if (!body.source || !body.target) throw new Error('خلاصه و ماه مالی مقصد را انتخاب کنید');
+        const result = ImportData.moveSituationalSummary(db, body.source, body.target);
+        saveDb(); return result;
+      }
       const files = Array.isArray(body.files) ? body.files : (body.name && Array.isArray(body.rows) ? [body] : []);
       if (!files.length) throw new Error('فایلی دریافت نشد');
       if (['audit-ticket-dates','repair-ticket-dates','audit-social-dates','repair-social-dates'].includes(body.mode)) {

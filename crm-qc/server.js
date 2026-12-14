@@ -906,6 +906,11 @@ async function dispatchApi(req, res, pathname, query, body, session) {
      * وگرنه از محتوای ستون‌ها تشخیص داده می‌شود. ردیف‌ها با تگ sourceFile وارد
      * شده و ردیف‌های قبلی همان فایل پاک می‌شوند (سینک نیمه‌دوطرفه به‌ازای فایل). */
     if (parts[2] === 'files' && method === 'POST') {
+      if (body.mode === 'reassign-situational') {
+        if (!body.source || !body.target) return bad(res, 'خلاصه و ماه مالی مقصد را انتخاب کنید');
+        const result = ImportData.moveSituationalSummary(db, body.source, body.target);
+        saveStore(); return ok(res, result);
+      }
       const files = Array.isArray(body.files) ? body.files : (body.name && Array.isArray(body.rows) ? [body] : []);
       if (!files.length) return bad(res, 'فایلی دریافت نشد');
       if (['audit-ticket-dates','repair-ticket-dates','audit-social-dates','repair-social-dates'].includes(body.mode)) {

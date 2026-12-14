@@ -111,6 +111,14 @@ async function render(root) {
     <button class="btn brand" id="fiscalSave">ذخیره بازه ماه مالی</button>
     <small>هر دو روز ابتدا و انتها حساب می‌شوند؛ دوره‌های پیش‌فرض هم‌پوشانی ندارند. بازه‌های ویرایش‌شده قبلی خودکار تغییر نمی‌کنند. تغییر بازه داده‌ها را حذف نمی‌کند. خلاصه موقعیتی باید برای بازه جدید دوباره ثبت شود.</small></div></div>
 
+  <div class="card" style="margin-bottom:16px"><div class="card-head"><div><h3>تعیین ماه مالی خلاصه موقعیتی ثبت‌شده</h3><div class="sub">اگر بازه ماه مالی عوض شده، بدون آپلود مجدد می‌توانید انتساب خلاصه ثبت‌شده را با تأیید خود اصلاح کنید.</div></div></div>
+    <div class="card-pad" style="display:grid;gap:10px">
+      <div class="note">خلاصه score_calc تاریخ ندارد. فقط زمانی تغییر دهید که مطمئنید فایل متعلق به دوره مقصد است؛ سیستم تاریخ واقعی فایل را حدس نمی‌زند. نمره‌های فایل، ریت‌های خام و داده‌های دیگر تغییر نمی‌کنند.</div>
+      <label>خلاصه ثبت‌شده <select class="input" id="summaryMoveSource"><option value="">در حال دریافت…</option></select></label>
+      <label>ماه مالی مقصد <select class="input" id="summaryMoveTarget"><option value="">انتخاب ماه مالی</option></select></label>
+      <button class="btn brand" id="summaryMoveSave">تغییر ماه مالی خلاصه</button><div id="summaryMoveStatus"></div>
+    </div></div>
+
   <!-- بک‌اپ و بازیابی -->
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));margin-bottom:16px">
     <div class="card">
@@ -199,10 +207,34 @@ async function render(root) {
     try {
       const stored = await api.get('/api/fiscal-months');
       const months = (stored.months || []).filter(m => m.id !== id).concat([{...selected,from,to}]);
-      await api.put('/api/fiscal-months', {months}); await App.boot(); fillFiscal();
+      await api.put('/api/fiscal-months', {months}); await App.boot(); fillFiscal(); fillSummaryTargets();
       if (window.QCFiscal.isFiscalPreset(App.dateRange.preset)) await App.setDateRange(App.presetRange(App.dateRange.preset));
       toast.success('بازه ماه مالی ذخیره شد'); await loadStatus();
     } catch (e) { toast.error(e.message); }
+  });
+  let summaryMoveFiles = [];
+  function fillSummaryTargets() {
+    $('#summaryMoveTarget',root).innerHTML='<option value="">انتخاب ماه مالی</option>' + App.fiscalOptions().map(m=>`<option value="${esc(m.id)}">${esc(m.name)} — ${esc(m.from)} تا ${esc(m.to)}</option>`).join('');
+  }
+  async function loadSummaryMove() {
+    try {
+      const data=await api.getExact('/api/read-model'); if(!root.isConnected)return;
+      summaryMoveFiles=((data.callImport || {}).situationalFiles || []).slice();
+      $('#summaryMoveSource',root).innerHTML='<option value="">انتخاب خلاصه</option>'+summaryMoveFiles.map((f,i)=>`<option value="${i}">${esc(f.name || 'بدون نام')} — ${esc(f.team)} — ${esc(f.from)} تا ${esc(f.to)} (${fa((f.entries||[]).length)} کارشناس)</option>`).join('');
+      $('#summaryMoveStatus',root).textContent=summaryMoveFiles.length ? '' : 'خلاصه موقعیتی ثبت‌شده‌ای یافت نشد.';
+    } catch(e) { if(root.isConnected) $('#summaryMoveStatus',root).textContent='خطا در دریافت خلاصه‌ها: '+e.message; }
+  }
+  fillSummaryTargets();
+  $('#summaryMoveSave',root).addEventListener('click',async()=>{
+    const value=$('#summaryMoveSource',root).value, source=value==='' ? null : summaryMoveFiles[Number(value)];
+    const target=App.fiscalOptions().find(m=>m.id===$('#summaryMoveTarget',root).value);
+    if(!source || !target){toast.error('خلاصه و ماه مالی مقصد را انتخاب کنید');return;}
+    if(!window.confirm('خلاصه «'+source.name+'» تیم '+source.team+' از بازه '+source.from+' تا '+source.to+' به «'+target.name+'» ('+target.from+' تا '+target.to+') منتقل شود؟ فقط در صورت اطمینان از دوره واقعی فایل تأیید کنید.'))return;
+    try {
+      const result=await api.post('/api/calls/files',{mode:'reassign-situational',source:{name:source.name,team:source.team,from:source.from,to:source.to},target:{from:target.from,to:target.to}});
+      toast.success('بازه خلاصه موقعیتی اصلاح شد؛ '+fa(result.count)+' کارشناس');
+      await loadSummaryMove(); await loadStatus(); App.refreshCounts(true);
+    } catch(e) { toast.error(e.message); }
   });
   let syncAgents = [];
   function fillAliases() {
@@ -362,7 +394,7 @@ async function render(root) {
       const added=okF.reduce((n,x)=>n+(x.changes?x.changes.added:x.count),0), duplicates=okF.reduce((n,x)=>n+(x.changes?x.changes.duplicates:0),0);
       if (okF.length) toast.success(fa(added)+' ردیف وارد شد؛ '+fa(duplicates)+' ردیف تکراری دوباره شمرده نشد');
       else toast.error('هیچ فایلی وارد نشد؛ علت را در پیام بالا بررسی کنید.');
-      loadStatus(); App.refreshCounts(true);
+      loadStatus(); loadSummaryMove(); App.refreshCounts(true);
       if (!STANDALONE) loadFiles();
     } catch (e) {
       resEl.style.background = 'rgba(248,113,113,.08)'; resEl.style.color = '#f87171';
@@ -552,10 +584,11 @@ async function render(root) {
     );
   });
 
-  $('#btnRescan').addEventListener('click', () => { loadStatus(); if (!STANDALONE) loadFiles(); toast.info('تازه‌سازی شد'); });
+  $('#btnRescan').addEventListener('click', () => { loadStatus(); loadSummaryMove(); if (!STANDALONE) loadFiles(); toast.info('تازه‌سازی شد'); });
 
   App.onDateRangeChange(loadStatus);
   await loadStatus();
+  await loadSummaryMove();
   if (!STANDALONE) await loadFiles();
 }
 

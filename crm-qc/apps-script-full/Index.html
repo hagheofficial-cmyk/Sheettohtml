@@ -2893,7 +2893,12 @@ window.QC_SEED = {"version":2,"agents":[{"id":1,"ext":3073,"name":"مبینا س
     var effectiveWeights = Object.fromEntries(Object.keys(weights).map(function (key) { return [key, present.includes(key) ? C.round2(weights[key] * 100 / denominator) : null]; }));
     var situationalIssue = forms.length > 1 ? 'چند فرم تماس متفاوت است؛ خلاصه موقعیتی به‌صورت خودکار انتخاب نشده' :
       !from || !to ? 'بازه دقیق خلاصه موقعیتی انتخاب نشده' : !preferredForm ? 'فرم موقعیتی کارشناس مشخص نیست' :
-      files.length !== 1 ? 'فایل خلاصه موقعیتی مطابق تیم و بازه انتخابی یافت نشد' : entries.length > 1 ? 'نام کارشناس در خلاصه موقعیتی تکراری یا مبهم است' : '';
+      files.length !== 1 ? (function () {
+        var alternatives=((data.callImport || {}).situationalFiles || []).filter(function (f) { return preferredForm && f.team === preferredForm; });
+        var ranges=alternatives.map(function (f) { return (f.from || 'نامشخص') + ' تا ' + (f.to || 'نامشخص'); }).slice(0,3);
+        return files.length > 1 ? 'چند خلاصه برای همین تیم و بازه وجود دارد؛ انتخاب خودکار امن نیست' :
+          'خلاصه موقعیتی مطابق این بازه یافت نشد' + (ranges.length ? '؛ بازه خلاصه ثبت‌شده: ' + ranges.join('، ') + '؛ در مرکز داده ماه مالی آن را بررسی کنید' : '؛ فایل خلاصه این تیم وارد نشده است');
+      })() : entries.length > 1 ? 'نام کارشناس در خلاصه موقعیتی تکراری یا مبهم است' : entries.length === 0 ? 'نام کارشناس در خلاصه این دوره یافت نشد یا تطبیق آن مبهم است' : '';
     return { files: files, entries: entries, components: components, effectiveWeights: effectiveWeights, situationalIssue: situationalIssue, finalScore: finalScore };
   }
 
@@ -3084,7 +3089,7 @@ window.QC_SEED = {"version":2,"agents":[{"id":1,"ext":3073,"name":"مبینا س
     var files = weighted.files, entries = weighted.entries, components = weighted.components, finalScore = weighted.finalScore;
     var situationalRows = [];
     Ph.forEach(function (r) {
-      var keys = files.length === 1 && r.formType === files[0].team ? files[0].elements : (P.SITUATIONAL_KEYS[r.formType] || []);
+      var keys = files.length === 1 && r.formType === files[0].team && Array.isArray(files[0].elements) ? files[0].elements : (P.SITUATIONAL_KEYS[r.formType] || []);
       var source = r.situationalElements || r.elements || {};
       var values = keys.map(function (key) {
         var sourceKey = Object.keys(source).find(function (k) { return k.toLowerCase() === key.toLowerCase(); });
@@ -3094,7 +3099,7 @@ window.QC_SEED = {"version":2,"agents":[{"id":1,"ext":3073,"name":"مبینا س
       if (values.length) situationalRows.push({ formType:r.formType, leadName:r.leadName, leadPhone:r.leadPhone, date:r.callDate || r.reviewDate, reviewDate:r.reviewDate || '', callDate:r.callDate || '', values:values });
     });
     var presentSituation = new Set(situationalRows.flatMap(function (row) { return row.values.map(function (value) { return value.key; }); }));
-    var missingSituational = entries.length === 1 && entries[0].counts ? files[0].elements.filter(function (key) { return entries[0].counts[key] > 0 && !presentSituation.has(key); }).map(function (key) { return P.NEW_CRITERIA[key] || key; }) : [];
+    var missingSituational = entries.length === 1 && entries[0].counts && Array.isArray(files[0].elements) ? files[0].elements.filter(function (key) { return entries[0].counts[key] > 0 && !presentSituation.has(key); }).map(function (key) { return P.NEW_CRITERIA[key] || key; }) : [];
     return {
       agent: a, finalScore: finalScore, finalComponents: components, finalWeights: weighted.effectiveWeights, situationalIssue: weighted.situationalIssue, situationalRows: situationalRows, missingSituational: missingSituational,
       situationalSummaryMatched: entries.length === 1,
@@ -4203,6 +4208,21 @@ function auxiliary(db, incoming, kind, mode, sourceFile) {
   db.seq[kind] = resequence(db[field], db.seq[kind]);
   return merged.counts;
 }
+// Explicitly relabel a previously imported undated score summary; never guess
+// its true period and never overwrite another period's summary.
+function moveSituationalSummary(db, source, target) {
+  const files = ((db.callImport || {}).situationalFiles || []);
+  const from = C.parseDate(target && target.from), to = C.parseDate(target && target.to);
+  if (!from || !to || C.jalaliCmp(from,to) > 0) fail('بازه مقصد معتبر نیست');
+  const start=C.formatJalali(from), end=C.formatJalali(to);
+  const matches=files.filter(f=>f.name===source.name && f.team===source.team && f.from===source.from && f.to===source.to);
+  if(matches.length!==1) fail('خلاصه انتخاب‌شده پیدا نشد یا تکراری است؛ صفحه را تازه‌سازی کنید');
+  const file=matches[0];
+  if(files.some(f=>f!==file && f.team===file.team && f.from===start && f.to===end)) fail('برای این تیم و ماه مالی خلاصه دیگری ثبت شده است؛ هیچ فایلی تغییر نکرد');
+  file.from=start; file.to=end;
+  return {ok:true,name:file.name,team:file.team,from:start,to:end,count:(file.entries||[]).length};
+}
+
 // Reconcile only unambiguous ticket identities. No records, scores or comments
 // are added or removed; preview decisions are checked again before applying.
 function evaluationDateAudit(db, incoming, expected, kind) {
@@ -4250,7 +4270,7 @@ function evaluationDateAudit(db, incoming, expected, kind) {
 
 function ticketDateAudit(db, incoming, expected) { return evaluationDateAudit(db, incoming, expected, 'ticket'); }
 function socialDateAudit(db, incoming, expected) { return evaluationDateAudit(db, incoming, expected, 'social'); }
-return { requireMode, restore, calls, auxiliary, ticketDateAudit, socialDateAudit, mergeRows, validateBackup, semantic, stable };
+return { requireMode, restore, calls, auxiliary, moveSituationalSummary, ticketDateAudit, socialDateAudit, mergeRows, validateBackup, semantic, stable };
 });
 
 </script>
@@ -5631,6 +5651,11 @@ function dispatch(method, url, body) {
   if (name === 'calls' && (id === 'files' || id === 'rescan' || id === 'dirstatus')) {
     if (id === 'files' && method === 'POST') {
       const QP = window.QCParse;
+      if (body.mode === 'reassign-situational') {
+        if (!body.source || !body.target) throw new Error('خلاصه و ماه مالی مقصد را انتخاب کنید');
+        const result = ImportData.moveSituationalSummary(db, body.source, body.target);
+        saveDb(); return result;
+      }
       const files = Array.isArray(body.files) ? body.files : (body.name && Array.isArray(body.rows) ? [body] : []);
       if (!files.length) throw new Error('فایلی دریافت نشد');
       if (['audit-ticket-dates','repair-ticket-dates','audit-social-dates','repair-social-dates'].includes(body.mode)) {
@@ -11750,6 +11775,8 @@ async function render(root, arg) {
         </div>
       </div>
 
+      ${d.situationalIssue ? `<div class="note" style="margin-bottom:12px"><b>علت نمایش خط تیره در موقعیتی:</b> ${esc(d.situationalIssue)}</div>` : ''}
+      ${!Ph.count ? '<div class="note" style="margin-bottom:12px">برای نمره ثابت، ریت تماس در این بازه یافت نشد؛ بازه، نام کارشناس و فایل خام واردشده را بررسی کنید.</div>' : !Ph.scoredCount ? '<div class="note" style="margin-bottom:12px">ریت تماس وجود دارد اما هیچ‌کدام نمره عددی معتبر ندارند؛ ستون score فایل و داده واردشده را بررسی کنید.</div>' : ''}
       <div class="profile-summary profile-score-summary">
         ${[['نمره کل',d.finalScore,'نمره وزنی از ۱۰۰',null],['المان‌های ثابت تماس',d.finalComponents.call,'وزن پایه ۴۵٪','call'],['المان‌های موقعیتی تماس',d.finalComponents.situational,'وزن پایه ۲۵٪','situational'],['نمره تیکت',d.finalComponents.ticket,'وزن پایه ۱۵٪','ticket'],['نمره پیام‌رسان',d.finalComponents.social,'وزن پایه ۱۵٪','social']].map(([label,value,weight,key]) => `<div class="summary-block"><small>${esc(label)}</small><strong>${value === '' || value == null ? '—' : fa(value)}</strong><small>${weight}${key && d.finalWeights && d.finalWeights[key] != null ? ' · وزن اعمال‌شده ' + fa(d.finalWeights[key]) + '٪' : ''}</small></div>`).join('')}
       </div>
@@ -12075,6 +12102,14 @@ async function render(root) {
     <button class="btn brand" id="fiscalSave">ذخیره بازه ماه مالی</button>
     <small>هر دو روز ابتدا و انتها حساب می‌شوند؛ دوره‌های پیش‌فرض هم‌پوشانی ندارند. بازه‌های ویرایش‌شده قبلی خودکار تغییر نمی‌کنند. تغییر بازه داده‌ها را حذف نمی‌کند. خلاصه موقعیتی باید برای بازه جدید دوباره ثبت شود.</small></div></div>
 
+  <div class="card" style="margin-bottom:16px"><div class="card-head"><div><h3>تعیین ماه مالی خلاصه موقعیتی ثبت‌شده</h3><div class="sub">اگر بازه ماه مالی عوض شده، بدون آپلود مجدد می‌توانید انتساب خلاصه ثبت‌شده را با تأیید خود اصلاح کنید.</div></div></div>
+    <div class="card-pad" style="display:grid;gap:10px">
+      <div class="note">خلاصه score_calc تاریخ ندارد. فقط زمانی تغییر دهید که مطمئنید فایل متعلق به دوره مقصد است؛ سیستم تاریخ واقعی فایل را حدس نمی‌زند. نمره‌های فایل، ریت‌های خام و داده‌های دیگر تغییر نمی‌کنند.</div>
+      <label>خلاصه ثبت‌شده <select class="input" id="summaryMoveSource"><option value="">در حال دریافت…</option></select></label>
+      <label>ماه مالی مقصد <select class="input" id="summaryMoveTarget"><option value="">انتخاب ماه مالی</option></select></label>
+      <button class="btn brand" id="summaryMoveSave">تغییر ماه مالی خلاصه</button><div id="summaryMoveStatus"></div>
+    </div></div>
+
   <!-- بک‌اپ و بازیابی -->
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));margin-bottom:16px">
     <div class="card">
@@ -12163,10 +12198,34 @@ async function render(root) {
     try {
       const stored = await api.get('/api/fiscal-months');
       const months = (stored.months || []).filter(m => m.id !== id).concat([{...selected,from,to}]);
-      await api.put('/api/fiscal-months', {months}); await App.boot(); fillFiscal();
+      await api.put('/api/fiscal-months', {months}); await App.boot(); fillFiscal(); fillSummaryTargets();
       if (window.QCFiscal.isFiscalPreset(App.dateRange.preset)) await App.setDateRange(App.presetRange(App.dateRange.preset));
       toast.success('بازه ماه مالی ذخیره شد'); await loadStatus();
     } catch (e) { toast.error(e.message); }
+  });
+  let summaryMoveFiles = [];
+  function fillSummaryTargets() {
+    $('#summaryMoveTarget',root).innerHTML='<option value="">انتخاب ماه مالی</option>' + App.fiscalOptions().map(m=>`<option value="${esc(m.id)}">${esc(m.name)} — ${esc(m.from)} تا ${esc(m.to)}</option>`).join('');
+  }
+  async function loadSummaryMove() {
+    try {
+      const data=await api.getExact('/api/read-model'); if(!root.isConnected)return;
+      summaryMoveFiles=((data.callImport || {}).situationalFiles || []).slice();
+      $('#summaryMoveSource',root).innerHTML='<option value="">انتخاب خلاصه</option>'+summaryMoveFiles.map((f,i)=>`<option value="${i}">${esc(f.name || 'بدون نام')} — ${esc(f.team)} — ${esc(f.from)} تا ${esc(f.to)} (${fa((f.entries||[]).length)} کارشناس)</option>`).join('');
+      $('#summaryMoveStatus',root).textContent=summaryMoveFiles.length ? '' : 'خلاصه موقعیتی ثبت‌شده‌ای یافت نشد.';
+    } catch(e) { if(root.isConnected) $('#summaryMoveStatus',root).textContent='خطا در دریافت خلاصه‌ها: '+e.message; }
+  }
+  fillSummaryTargets();
+  $('#summaryMoveSave',root).addEventListener('click',async()=>{
+    const value=$('#summaryMoveSource',root).value, source=value==='' ? null : summaryMoveFiles[Number(value)];
+    const target=App.fiscalOptions().find(m=>m.id===$('#summaryMoveTarget',root).value);
+    if(!source || !target){toast.error('خلاصه و ماه مالی مقصد را انتخاب کنید');return;}
+    if(!window.confirm('خلاصه «'+source.name+'» تیم '+source.team+' از بازه '+source.from+' تا '+source.to+' به «'+target.name+'» ('+target.from+' تا '+target.to+') منتقل شود؟ فقط در صورت اطمینان از دوره واقعی فایل تأیید کنید.'))return;
+    try {
+      const result=await api.post('/api/calls/files',{mode:'reassign-situational',source:{name:source.name,team:source.team,from:source.from,to:source.to},target:{from:target.from,to:target.to}});
+      toast.success('بازه خلاصه موقعیتی اصلاح شد؛ '+fa(result.count)+' کارشناس');
+      await loadSummaryMove(); await loadStatus(); App.refreshCounts(true);
+    } catch(e) { toast.error(e.message); }
   });
   let syncAgents = [];
   function fillAliases() {
@@ -12326,7 +12385,7 @@ async function render(root) {
       const added=okF.reduce((n,x)=>n+(x.changes?x.changes.added:x.count),0), duplicates=okF.reduce((n,x)=>n+(x.changes?x.changes.duplicates:0),0);
       if (okF.length) toast.success(fa(added)+' ردیف وارد شد؛ '+fa(duplicates)+' ردیف تکراری دوباره شمرده نشد');
       else toast.error('هیچ فایلی وارد نشد؛ علت را در پیام بالا بررسی کنید.');
-      loadStatus(); App.refreshCounts(true);
+      loadStatus(); loadSummaryMove(); App.refreshCounts(true);
       if (!STANDALONE) loadFiles();
     } catch (e) {
       resEl.style.background = 'rgba(248,113,113,.08)'; resEl.style.color = '#f87171';
@@ -12516,10 +12575,11 @@ async function render(root) {
     );
   });
 
-  $('#btnRescan').addEventListener('click', () => { loadStatus(); if (!STANDALONE) loadFiles(); toast.info('تازه‌سازی شد'); });
+  $('#btnRescan').addEventListener('click', () => { loadStatus(); loadSummaryMove(); if (!STANDALONE) loadFiles(); toast.info('تازه‌سازی شد'); });
 
   App.onDateRangeChange(loadStatus);
   await loadStatus();
+  await loadSummaryMove();
   if (!STANDALONE) await loadFiles();
 }
 

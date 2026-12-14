@@ -545,6 +545,8 @@ async function render(root, arg) {
         </div>
       </div>
 
+      ${d.situationalIssue ? `<div class="note" style="margin-bottom:12px"><b>علت نمایش خط تیره در موقعیتی:</b> ${esc(d.situationalIssue)}</div>` : ''}
+      ${!Ph.count ? '<div class="note" style="margin-bottom:12px">برای نمره ثابت، ریت تماس در این بازه یافت نشد؛ بازه، نام کارشناس و فایل خام واردشده را بررسی کنید.</div>' : !Ph.scoredCount ? '<div class="note" style="margin-bottom:12px">ریت تماس وجود دارد اما هیچ‌کدام نمره عددی معتبر ندارند؛ ستون score فایل و داده واردشده را بررسی کنید.</div>' : ''}
       <div class="profile-summary profile-score-summary">
         ${[['نمره کل',d.finalScore,'نمره وزنی از ۱۰۰',null],['المان‌های ثابت تماس',d.finalComponents.call,'وزن پایه ۴۵٪','call'],['المان‌های موقعیتی تماس',d.finalComponents.situational,'وزن پایه ۲۵٪','situational'],['نمره تیکت',d.finalComponents.ticket,'وزن پایه ۱۵٪','ticket'],['نمره پیام‌رسان',d.finalComponents.social,'وزن پایه ۱۵٪','social']].map(([label,value,weight,key]) => `<div class="summary-block"><small>${esc(label)}</small><strong>${value === '' || value == null ? '—' : fa(value)}</strong><small>${weight}${key && d.finalWeights && d.finalWeights[key] != null ? ' · وزن اعمال‌شده ' + fa(d.finalWeights[key]) + '٪' : ''}</small></div>`).join('')}
       </div>
