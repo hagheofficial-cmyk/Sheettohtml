@@ -37,7 +37,7 @@ const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript; ch
   const entries=Object.keys(zip.files).filter(x=>x.endsWith('.pdf'));
   assert.equal(entries.length,2,JSON.stringify(Object.keys(zip.files)));
   assert.ok(!zip.file('خطاهای خروجی.txt'));
-  for(const name of entries){const pdf=await zip.file(name).async('nodebuffer');assert.equal(pdf.subarray(0,5).toString(),'%PDF-');assert.ok(pdf.length>5000);assert.ok((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length>=1);assert.match(pdf.toString('latin1'),/\/Subtype\s*\/Image/);}
+  for(const name of entries){const pdf=await zip.file(name).async('nodebuffer');assert.equal(pdf.subarray(0,5).toString(),'%PDF-');assert.ok(pdf.length>5000);assert.ok((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length===1);assert.match(pdf.toString('latin1'),/\/Subtype\s*\/Image/);}
   assert.equal(await page.locator('.capture-host').count(),0);
   assert.deepEqual(errors,[]);
   console.log('Real Chromium bulk PDF ZIP passed:',entries.length,'valid PDFs');

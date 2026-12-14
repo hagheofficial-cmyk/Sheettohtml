@@ -2,7 +2,7 @@
  * بدون سرور؛ فقط این فایل را با fetch به API واقعی CRM عوض کنید — بقیه UI دست نمی‌خورد. */
 (function () {
 'use strict';
-const C = window.QCCalc, R = window.QCReports, KEY = 'crmqc.db.v1';
+const C = window.QCCalc, R = window.QCReports, KEY = window.APP_LOCAL_FILE ? 'crmqc.local.file.bootstrap.v1' : 'crmqc.db.v1';
 const Registry = window.QCRegistry, ImportData = window.QCImport, X = window.QCExpertRef;
 const A = window.QCAccess, F = window.QCFiscal, E = window.QCElements;
 let db = null, saveTimer = null;
@@ -41,6 +41,8 @@ function loadDb() {
   if (!db.settings.authMode) db.settings.authMode = 'auto';
 }
 function saveDb(sync) {
+  // The single-file build commits through its awaited IndexedDB adapter.
+  if (window.APP_LOCAL_FILE) return;
   const w = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} };
   if (window.APP_SCRIPT_SERVER) {
     if (sync) return w();

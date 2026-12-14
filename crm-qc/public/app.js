@@ -132,7 +132,7 @@ const api = {
    * به‌طور خودکار روی لایه‌ی لوكال مرورگر (LocalApi) کار می‌کنیم — برنامه هرگز
    * با خطای «عدم اتصال به سرور» متوقف نمی‌شود و به محض برگشتن سرور
    * به‌صورت خودکار آنلاین برمی‌گردیم. */
-  offline: false,
+  offline: !!window.APP_LOCAL_FILE,
   _lastProbe: 0,
   _writes: new Set(),
   _unauthorized: false,
@@ -207,7 +207,7 @@ const api = {
       }
     }
     /* حالت آفلاین: هر ۸ ثانیه یک‌بار سرور را چک کن تا به‌تنهایی آنلاین برگردیم */
-    if (Date.now() - api._lastProbe > 8000) {
+    if (!window.APP_LOCAL_FILE && Date.now() - api._lastProbe > 8000) {
       api._lastProbe = Date.now();
       try {
         const res = await fetch('/api/bootstrap');

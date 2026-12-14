@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { browser } = require('./helpers');
 
-test('PDF captures every page in bounded tiles, including horizontal overflow, and cleans up on error', async (t) => {
+test('PDF puts all bounded tiles edge-to-edge on one tall page and cleans up on error', async (t) => {
   const { w, dom } = browser(); t.after(() => dom.window.close());
   const source = w.document.createElement('div');
   source.innerHTML = '<table><tbody><tr><td>row</td></tr></tbody></table>';
@@ -31,9 +31,16 @@ test('PDF captures every page in bounded tiles, including horizontal overflow, a
   } };
   const result = await w.QCCapture.downloadPdf(source, 'profile');
   assert.equal(result.width, 1500); assert.equal(result.height, 52000);
-  assert.equal(pdfOptions[0].orientation, 'landscape');
-  assert.ok(Math.abs(images[0][5] - 2050 * 559 / 1500) < 0.01, 'first page ends before the row, not through it');
-  assert.equal(images.length, result.pages); assert.ok(result.pages > 20); assert.ok(tiles.length < result.pages, 'multiple pages are captured per bounded batch');
+  assert.equal(pdfOptions[0].orientation, 'portrait');
+  assert.ok(pdfOptions[0].format[1] <= 14400);
+  assert.equal(result.pages, 1); assert.equal(images.length, tiles.length);
+  assert.ok(images.length > 1, 'long profiles are captured in bounded tiles');
+  const ratio = images[0][4] / 1500;
+  assert.equal(images[0][2], 18); assert.equal(images[0][3], 18);
+  for (let i = 1; i < images.length; i++) {
+    assert.ok(Math.abs(images[i][3] - (images[i-1][3] + images[i-1][5])) < 0.001, 'tiles must touch without gaps');
+  }
+  assert.ok(Math.abs(images.at(-1)[3] + images.at(-1)[5] - (18 + 52000 * ratio)) < 0.001);
   let end = 0;
   for (const tile of tiles) {
     assert.equal(tile.width, 1500); assert.equal(tile.y, end); assert.ok(tile.height * tile.scale <= 6000);
@@ -52,7 +59,7 @@ test('PDF can return a blob for ZIP without triggering a download', async t => {
   Object.defineProperty(w.HTMLElement.prototype,'scrollHeight',{configurable:true,get(){return this.className==='capture-host'?500:0}});
   const create=w.document.createElement.bind(w.document);
   w.document.createElement=(name,...args)=>{const e=create(name,...args);if(name==='canvas'){e.getContext=()=>({fillRect(){},drawImage(){}});e.toDataURL=()=> 'data:image/jpeg;base64,abc';}return e;};
-  w.html2canvas=async()=>({width:100,height:100}); let saved=0;
+  w.html2canvas=async()=>({width:100,height:100,toDataURL:()=> 'data:image/jpeg;base64,abc'}); let saved=0;
   w.jspdf={jsPDF:class {constructor(){this.internal={pageSize:{getWidth:()=>595,getHeight:()=>842}};} addPage(){} addImage(){} save(){saved++} output(type){assert.equal(type,'blob');return new w.Blob(['pdf'])}}};
   const out=await w.QCCapture.downloadPdf(source,'test',null,{blob:true});
   assert.ok(out.blob instanceof w.Blob); assert.equal(saved,0); assert.equal(w.document.querySelector('.capture-host'),null);
@@ -74,7 +81,7 @@ test('offscreen bulk profile clone is placed in normal flow for PDF and PNG', as
     captures++; const copy=host.firstElementChild;
     assert.equal(copy.style.position,'relative'); assert.equal(copy.style.left,'auto');
     assert.equal(copy.style.top,'auto');assert.equal(copy.style.zIndex,'auto');assert.equal(opts.height,700);
-    return {width:100,height:100,toBlob:cb=>cb(new w.Blob(['png']))};
+    return {width:100,height:100,toDataURL:()=> 'data:image/jpeg;base64,abc',toBlob:cb=>cb(new w.Blob(['png']))};
   };
   w.jspdf={jsPDF:class {constructor(){this.internal={pageSize:{getWidth:()=>842,getHeight:()=>595}};} addPage(){} addImage(){} output(){return new w.Blob(['pdf'])}}};
   const pdf=await w.QCCapture.downloadPdf(source,'test',null,{blob:true});

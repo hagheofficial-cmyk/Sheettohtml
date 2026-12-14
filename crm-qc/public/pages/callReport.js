@@ -23,6 +23,7 @@ function rangeSource() {
 }
 
 function render(root) {
+  if (window.APP_LOCAL_FILE) return renderLocal(root);
   if (STANDALONE) return renderStandalone(root);
 
   const src = rangeSource();
@@ -53,6 +54,20 @@ function render(root) {
   frame.addEventListener('load', syncRange);
   App.onDateRangeChange(syncRange);
   $('#crReload').addEventListener('click', () => { frame.src = rangeSource(); });
+}
+
+/* The single-file offline build embeds the independent report as srcdoc. */
+function renderLocal(root) {
+  root.innerHTML = `<div class="page-head"><div class="ph-ic"><i class="fa-solid fa-phone"></i></div><div><h2>گزارش تماس</h2><p>گزارش مستقل آفلاین؛ تنظیمات آن در همین مرورگر ذخیره می‌شود.</p></div><div class="spacer"></div><button class="btn ghost" id="crReload">تازه‌سازی</button></div><div class="card cr-frame-card"><div id="crWrap"><iframe id="crFrame" title="گزارش تماس روزانه تیم‌ها"></iframe></div></div>`;
+  const frame=$('#crFrame',root);
+  const sync=()=>{ if(!frame.isConnected || !frame.contentWindow)return;
+    frame.contentWindow.postMessage({type:'crmqc:theme',theme:App.theme},'*');
+    frame.contentWindow.postMessage({type:'crmqc:date-range',range:App.dateRange},'*');
+  };
+  frame.addEventListener('load',sync);
+  frame.srcdoc=window.LOCAL_CALL_REPORT;
+  $('#crReload',root).addEventListener('click',()=>{frame.srcdoc=window.LOCAL_CALL_REPORT;});
+  App.onDateRangeChange(sync);
 }
 
 /* ---------------------------------------------------------------------------
