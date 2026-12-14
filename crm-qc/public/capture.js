@@ -56,6 +56,13 @@ function buildHost(source, prepare) {
   host.style.width = width + 'px';
   host.style.boxSizing = 'border-box';
   host.style.padding = '0';
+  // Bulk profiles are rendered in a fixed, off-screen staging container.
+  // The clone must be in normal flow inside the capture host; retaining the
+  // staging position makes the host height zero, so PDF export fails.
+  copy.style.position = 'relative';
+  copy.style.left = 'auto'; copy.style.right = 'auto';
+  copy.style.top = 'auto'; copy.style.bottom = 'auto';
+  copy.style.zIndex = 'auto'; copy.style.transform = 'none';
   copy.style.width = '100%';
   document.body.appendChild(host);
   return { host, copy, width };

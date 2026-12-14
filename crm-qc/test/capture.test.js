@@ -57,3 +57,29 @@ test('PDF can return a blob for ZIP without triggering a download', async t => {
   const out=await w.QCCapture.downloadPdf(source,'test',null,{blob:true});
   assert.ok(out.blob instanceof w.Blob); assert.equal(saved,0); assert.equal(w.document.querySelector('.capture-host'),null);
 });
+
+test('offscreen bulk profile clone is placed in normal flow for PDF and PNG', async t => {
+  const {w,dom}=browser(); t.after(()=>dom.window.close());
+  const source=w.document.createElement('div');
+  source.style.cssText='position:fixed;left:-20000px;top:0;width:1200px;z-index:-1';
+  source.innerHTML='<section>کارنامه یک کارشناس</section>';w.document.body.appendChild(source);
+  source.getBoundingClientRect=()=>({width:1200,height:700});
+  Object.defineProperty(w.HTMLElement.prototype,'scrollHeight',{configurable:true,get(){
+    return this.className==='capture-host' && this.firstElementChild.style.position!=='fixed' ? 700 : 0;
+  }});
+  const create=w.document.createElement.bind(w.document);
+  w.document.createElement=(name,...args)=>{const e=create(name,...args);if(name==='canvas'){e.getContext=()=>({fillRect(){},drawImage(){}});e.toDataURL=()=> 'data:image/jpeg;base64,abc';}return e;};
+  let captures=0;
+  w.html2canvas=async(host,opts)=>{
+    captures++; const copy=host.firstElementChild;
+    assert.equal(copy.style.position,'relative'); assert.equal(copy.style.left,'auto');
+    assert.equal(copy.style.top,'auto');assert.equal(copy.style.zIndex,'auto');assert.equal(opts.height,700);
+    return {width:100,height:100,toBlob:cb=>cb(new w.Blob(['png']))};
+  };
+  w.jspdf={jsPDF:class {constructor(){this.internal={pageSize:{getWidth:()=>842,getHeight:()=>595}};} addPage(){} addImage(){} output(){return new w.Blob(['pdf'])}}};
+  const pdf=await w.QCCapture.downloadPdf(source,'test',null,{blob:true});
+  assert.ok(pdf.blob instanceof w.Blob);assert.equal(pdf.height,700);
+  const image=await w.QCCapture.imageBlob(source);assert.ok(image instanceof w.Blob);assert.equal(captures,2);
+  assert.equal(source.style.position,'fixed');assert.equal(source.style.left,'-20000px');
+  assert.equal(w.document.querySelector('.capture-host'),null);
+});
