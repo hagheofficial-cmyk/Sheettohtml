@@ -343,3 +343,36 @@ test('data center lets user explicitly reassign an existing summary to the corre
   assert.equal(dataAfter.callImport.situationalFiles[0].entries[0].score,84.36);
   assert.ok($('#summaryMoveSource').textContent.includes('1405/08/20'));
 });
+
+test('manual profile scores affect only the current individual export and recalculate weights', async t => {
+  const {w,dom,workbooks}=browser(); t.after(()=>dom.window.close());
+  await w.App.boot(); w.App.bindDateRangeUI();
+  await go(w,'portfolio/'+encodeURIComponent('کارشناس الف'));
+  const $=s=>w.document.querySelector(s), score=()=>[...w.document.querySelectorAll('#pBody .profile-score-summary strong')].map(x=>x.textContent);
+  const initial=score(), before=clone(await w.LocalApi.get('/api/portfolio?ident='+encodeURIComponent('کارشناس الف')));
+  for (const [key,value] of Object.entries({call:'۸۰',situational:'۰',ticket:'۶۰',social:'۱۰۰'})) $('#pManual-'+key).value=value;
+  $('#pManualApply').click();
+  assert.deepEqual(score(),['۶۰','۸۰','۰','۶۰','۱۰۰']);
+  assert.equal($('#pBody').textContent.includes('تغییر نمره برای خروجی'),false);
+  assert.equal($('#pBody').textContent.includes('هشدار موقعیتی'),false);
+  let captured='';
+  w.QCCapture.downloadPdf=async body=>{captured=body.textContent;return {pages:1};};
+  $('#pPdf').click(); await settle();
+  assert.ok(captured.includes('۶۰')); assert.equal(captured.includes('تغییر نمره برای خروجی'),false);
+  $('#pXls').click();
+  const wb=workbooks.at(-1).wb, rows=X.utils.sheet_to_json(wb.Sheets['خلاصه'],{header:1});
+  assert.deepEqual(rows.slice(1).map(r=>r[1]),[60,80,0,60,100]);
+  assert.deepEqual(clone(await w.LocalApi.get('/api/portfolio?ident='+encodeURIComponent('کارشناس الف'))),before);
+  $('#pManual-ticket').value='101'; $('#pManualApply').click();
+  assert.deepEqual(score(),['۶۰','۸۰','۰','۶۰','۱۰۰']);
+  assert.ok($('#pManual-ticket').classList.contains('invalid'));
+  $('#pManualReset').click(); assert.deepEqual(score(),initial);
+  $('#pManual-call').value='0'; $('#pManualApply').click(); assert.equal(score()[1],'۰');
+  $('#pReset').click(); await settle();
+  await go(w,'portfolio/'+encodeURIComponent('کارشناس ب'));
+  assert.equal($('#pManual-call').value,'');
+  $('#pReset').click(); await settle();
+  await go(w,'portfolio/'+encodeURIComponent('کارشناس بدون ریت'));
+  $('#pManual-call').value='0'; $('#pManual-situational').value='100'; $('#pManualApply').click();
+  assert.deepEqual(score(),['۳۵.۷۱','۰','۱۰۰','—','—']);
+});

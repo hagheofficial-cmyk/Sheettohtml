@@ -43,7 +43,7 @@ async function render(root, arg) {
   const master = $('#pAll', root), sugg = $('#pSugg', root);
   let profileBody = null, profileModal = null;
   if (!master) return;
-  let curAgent = null, curData = null, lastCombined = [], historyCalls = [];
+  let curAgent = null, curData = null, originalProfile = null, lastCombined = [], historyCalls = [];
   let masterId = 0, profileId = 0;
   const teams = [...new Set(agents.map((a) => a.team).filter(Boolean))];
   const msTeams = UI.multiSelect({ label: 'تیم کارشناس', allLabel: 'همه تیم‌ها',
@@ -163,7 +163,7 @@ async function render(root, arg) {
       .filter((x) => x[1] > 0).map((x) => `<span class="badge bad">${x[0]}: ${fa(x[1])}</span>`).join(' ') || '-';
   }
   function clearProfile() {
-    profileId++; curAgent = null; curData = null; const search = $('#pSearch', root); if (search) search.value = '';
+    profileId++; curAgent = null; curData = null; originalProfile = null; const search = $('#pSearch', root); if (search) search.value = '';
     if(profileModal && profileModal.isConnected) profileModal.close();
     profileModal=null;profileBody=null;historyCalls=[];App.clearCharts();
   }
@@ -222,11 +222,50 @@ async function render(root, arg) {
       <div class="field"><label>تا تاریخ بررسی</label><div class="date-f"><input class="input" id="pTo" dir="ltr" value="${esc(App.dateRange.to)}"><button class="cal-btn" id="pToCal" type="button" aria-label="تقویم پایان"><i class="fa-regular fa-calendar"></i></button></div></div>
       <button class="btn soft" id="pRangeApply">اعمال بازه</button><span class="profile-period" id="pLoadedPeriod"></span>
       <div class="toolbar-actions"><button class="btn success-soft" id="pXls" disabled><i class="fa-solid fa-file-excel"></i> اکسل</button><button class="btn soft" id="pPdf" disabled><i class="fa-solid fa-file-pdf"></i> PDF</button><button class="btn primary" id="pImage" disabled><i class="fa-solid fa-image"></i> تصویر</button></div></div>
-      <div class="profile-content" id="pBody"></div>`,{className:'profile-modal',lg:true,onClose(){profileId++;curAgent=null;curData=null;profileBody=null;profileModal=null;historyCalls=[];App.clearCharts();}});
+      <details class="card" style="margin:12px 0" id="pManualPanel"><summary class="card-pad" style="cursor:pointer">تغییر نمره برای خروجی این کارنامه</summary>
+        <div class="card-pad" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
+          ${[['call','ثابت تماس'],['situational','موقعیتی'],['ticket','تیکت'],['social','سوشال']].map(([key,label]) => `<div class="field"><label for="pManual-${key}">${label}</label><input class="input" id="pManual-${key}" inputmode="decimal" dir="ltr" placeholder="نمره اصلی"></div>`).join('')}
+          <button class="btn primary" id="pManualApply" type="button" disabled>اعمال در کارنامه</button><button class="btn ghost" id="pManualReset" type="button" disabled>بازگشت به نمرات اصلی</button>
+          <span style="font-size:12px;color:var(--muted)">فقط برای این کارنامه و خروجی تکی؛ نمرات اصلی و خروجی گروهی تغییر نمی‌کنند. فیلد خالی یعنی نمره اصلی.</span>
+        </div></details>
+      <div class="profile-content" id="pBody"></div>`,{className:'profile-modal',lg:true,onClose(){profileId++;curAgent=null;curData=null;originalProfile=null;profileBody=null;profileModal=null;historyCalls=[];App.clearCharts();}});
     profileBody=$('#pBody',profileModal);
     const apply=()=>App.setDateRange({from:$('#pFrom').value.trim(),to:$('#pTo').value.trim()});
     $('#pRangeApply').addEventListener('click',apply);
     JCal.attach($('#pFromCal'),{input:$('#pFrom'),onPick:apply});JCal.attach($('#pToCal'),{input:$('#pTo'),onPick:apply});
+    const keys = ['call','situational','ticket','social'];
+    $('#pManualApply',profileModal).addEventListener('click', () => {
+      if (!originalProfile) return;
+      const overrides = {};
+      for (const key of keys) {
+        const input = $('#pManual-' + key, profileModal);
+        const raw = C.faToEn(input.value).trim().replace(/٫/g, '.');
+        input.classList.remove('invalid');
+        if (!raw) continue;
+        if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw) || Number(raw) > 100) {
+          input.classList.add('invalid'); input.focus();
+          toast.error('نمره باید عددی بین ۰ تا ۱۰۰ باشد'); return;
+        }
+        overrides[key] = Number(raw);
+      }
+      const components = {...originalProfile.finalComponents, ...overrides};
+      const base = {call:45, situational:25, ticket:15, social:15};
+      const present = keys.filter(key => components[key] !== '' && components[key] != null && Number.isFinite(components[key]));
+      const denominator = present.reduce((sum,key) => sum + base[key], 0);
+      const weights = Object.fromEntries(keys.map(key => [key, present.includes(key) ? C.round2(base[key]*100/denominator) : null]));
+      curData = {...originalProfile, finalComponents: components, finalWeights: weights,
+        finalScore: denominator ? C.round2(present.reduce((sum,key)=>sum+base[key]*components[key],0)/denominator) : null,
+        tickets: {...originalProfile.tickets, avgScore: components.ticket},
+        socials: {...originalProfile.socials, avgScore: components.social},
+        calls: {...originalProfile.calls, avgScore: components.call},
+        situationalIssue: Object.hasOwn(overrides,'situational') ? '' : originalProfile.situationalIssue,
+        _manualSituational: Object.hasOwn(overrides,'situational'), _manualCall: Object.hasOwn(overrides,'call')};
+      App.clearCharts(); renderProfile(profileBody, curData, $('#pLoadedPeriod',profileModal).dataset.period);
+    });
+    $('#pManualReset',profileModal).addEventListener('click', () => {
+      keys.forEach(key => { const input=$('#pManual-'+key,profileModal); input.value=''; input.classList.remove('invalid'); });
+      $('#pManualApply',profileModal).click();
+    });
     $('#pXls').addEventListener('click',exportExcel);
     $('#pPdf').addEventListener('click',exportPdf);
     const captureName=()=>`${curData.agent.name} — ${curData.scope.from||'ابتدا'} تا ${curData.scope.to||'انتها'}`;
@@ -253,18 +292,18 @@ async function render(root, arg) {
   async function load(name) {
     const body = profileBody, request = ++profileId;
     if (!body || !body.isConnected) return;
-    curData = null; $('#pXls').disabled = true; $('#pImage').disabled=true; if($('#pPdf'))$('#pPdf').disabled=true;
+    curData = null; originalProfile = null; if(profileModal) { $('#pManualApply',profileModal).disabled=true; $('#pManualReset',profileModal).disabled=true; ['call','situational','ticket','social'].forEach(key=>{const input=$('#pManual-'+key,profileModal);input.value='';input.classList.remove('invalid');}); } $('#pXls').disabled = true; $('#pImage').disabled=true; if($('#pPdf'))$('#pPdf').disabled=true;
     body.innerHTML = `<div class="loading-page"><div class="spinner"></div></div>`;
     const q = periodQ(); q.set('ident', name);
     try {
       const data = await api.get('/api/portfolio?' + q.toString());
       if (request !== profileId || !body.isConnected) return;
       App.clearCharts();
-      curAgent = name; curData = data; $('.modal-head h3',profileModal).textContent='پروفایل عملکرد — '+data.agent.name; $('#pXls').disabled = false;$('#pImage').disabled=false;if($('#pPdf'))$('#pPdf').disabled=false;
+      curAgent = name; curData = data; originalProfile = data; $('#pManualApply',profileModal).disabled=false; $('#pManualReset',profileModal).disabled=false; $('.modal-head h3',profileModal).textContent='پروفایل عملکرد — '+data.agent.name; $('#pXls').disabled = false;$('#pImage').disabled=false;if($('#pPdf'))$('#pPdf').disabled=false;
       const scope=data.scope || {from:App.dateRange.from,to:App.dateRange.to};data.scope=scope;
       $('#pFrom').value=scope.from;$('#pTo').value=scope.to;
       const periodOr=scope.from||scope.to?'از '+fa(scope.from||'ابتدا')+' تا '+fa(scope.to||'انتها'):'همه تاریخ‌ها';
-      $('#pLoadedPeriod').textContent='بازه‌ی داده‌ی نمایش‌داده‌شده: '+periodOr;
+      $('#pLoadedPeriod').textContent='بازه‌ی داده‌ی نمایش‌داده‌شده: '+periodOr; $('#pLoadedPeriod').dataset.period=periodOr;
       renderProfile(body, data, periodOr);
     } catch (e) {
       if (request !== profileId || !body.isConnected) return;
@@ -481,7 +520,7 @@ async function render(root, arg) {
     const body = rows.map(r => `<tr><td>${esc(FORM_TYPE_FA[r.formType] || r.formType)}</td><td>${esc(r.leadName || '—')}</td><td dir="ltr">${esc(r.leadPhone || '—')}</td><td dir="ltr">${fa(r.reviewDate || '—')}</td><td dir="ltr">${fa(r.callDate || '—')}</td><td>${r.values.map(v => `${esc(v.label)} (${esc(v.key)}): <b>${fa(v.value)}</b>`).join(' ؛ ')}</td></tr>`).join('');
     return `<div class="card" style="margin-bottom:16px"><div class="card-head"><div class="head-icon"><i class="fa-solid fa-list-check"></i></div><div><h3>جزئیات موقعیتی و شماره تماس‌ها</h3><div class="sub">فیلتر بر اساس تاریخ بررسی است، نه تاریخ تماس؛ این دو ممکن است متفاوت باشند. فقط مقدارهای ثبت‌شده نمایش داده می‌شوند؛ فایل خلاصه به‌تنهایی شماره ندارد.</div></div></div>
       <div class="table-wrap"><table class="tbl"><thead><tr><th>فرم</th><th>لید</th><th>شماره</th><th>تاریخ بررسی (مبنای فیلتر)</th><th>تاریخ تماس</th><th>ستون‌های موقعیتی</th></tr></thead><tbody>${body || '<tr><td colspan="6">داده موقعیتی شماره‌دار یافت نشد؛ فایل خام همان دوره را مجدداً بارگذاری کنید.</td></tr>'}</tbody></table></div>
-      ${!d.situationalSummaryMatched ? '<div class="note">برای تطبیق دقیق ستون‌ها و نمره موقعیتی، فایل score_calc را با بازه دقیق این گزارش بارگذاری کنید.</div>' : ''}
+      ${!d.situationalSummaryMatched && !d._manualSituational ? '<div class="note">برای تطبیق دقیق ستون‌ها و نمره موقعیتی، فایل score_calc را با بازه دقیق این گزارش بارگذاری کنید.</div>' : ''}
       ${(d.missingSituational || []).length ? `<div class="note">در خلاصه برای این المان‌ها امتیاز ثبت شده اما ردیف شماره‌دار در فایل خام یافت نشد: ${d.missingSituational.map(esc).join('، ')}. فایل خام همان دوره و فرم را بررسی کنید.</div>` : ''}</div>`;
   }
 
@@ -546,7 +585,7 @@ async function render(root, arg) {
       </div>
 
       ${d.situationalIssue ? `<div class="note" style="margin-bottom:12px"><b>علت نمایش خط تیره در موقعیتی:</b> ${esc(d.situationalIssue)}</div>` : ''}
-      ${!Ph.count ? '<div class="note" style="margin-bottom:12px">برای نمره ثابت، ریت تماس در این بازه یافت نشد؛ بازه، نام کارشناس و فایل خام واردشده را بررسی کنید.</div>' : !Ph.scoredCount ? '<div class="note" style="margin-bottom:12px">ریت تماس وجود دارد اما هیچ‌کدام نمره عددی معتبر ندارند؛ ستون score فایل و داده واردشده را بررسی کنید.</div>' : ''}
+      ${d._manualCall ? '' : !Ph.count ? '<div class="note" style="margin-bottom:12px">برای نمره ثابت، ریت تماس در این بازه یافت نشد؛ بازه، نام کارشناس و فایل خام واردشده را بررسی کنید.</div>' : !Ph.scoredCount ? '<div class="note" style="margin-bottom:12px">ریت تماس وجود دارد اما هیچ‌کدام نمره عددی معتبر ندارند؛ ستون score فایل و داده واردشده را بررسی کنید.</div>' : ''}
       <div class="profile-summary profile-score-summary">
         ${[['نمره کل',d.finalScore,'نمره وزنی از ۱۰۰',null],['المان‌های ثابت تماس',d.finalComponents.call,'وزن پایه ۴۵٪','call'],['المان‌های موقعیتی تماس',d.finalComponents.situational,'وزن پایه ۲۵٪','situational'],['نمره تیکت',d.finalComponents.ticket,'وزن پایه ۱۵٪','ticket'],['نمره پیام‌رسان',d.finalComponents.social,'وزن پایه ۱۵٪','social']].map(([label,value,weight,key]) => `<div class="summary-block"><small>${esc(label)}</small><strong>${value === '' || value == null ? '—' : fa(value)}</strong><small>${weight}${key && d.finalWeights && d.finalWeights[key] != null ? ' · وزن اعمال‌شده ' + fa(d.finalWeights[key]) + '٪' : ''}</small></div>`).join('')}
       </div>
@@ -711,20 +750,21 @@ async function render(root, arg) {
     const callSheets = ['tele', 'account', 'mlm'].map((form) => {
       const calls = curData.calls.rows.filter((r) => r.formType === form);
       const keys = QCReports.criteriaKeys(calls, form, QCParse);
-      return { name: FORM_TYPE_FA[form], rows: [
+      return { name: FORM_TYPE_FA[form].replace(/[\[\]:*?/\\]/g, '-'), rows: [
         ['لید', 'شماره تماس', 'نمره', ...keys.map((key) => QCParse.labelOf(form, key)), 'ردلاین', 'علت ردلاین', 'تایم مکالمه', 'زمان شنود', 'تاریخ بررسی'],
         ...calls.map((r) => [r.leadName, r.leadPhone, C.normalizeScore(r.score), ...keys.map((key) => C.normalizeTri((r.elements || {})[key])),
           QCReports.hasRedline(r, 'call') ? 1 : '-', r.redlineReason || '', r.callDuration || '', r.listeningTime || '', r.reviewDate])
       ] };
     }).filter((sheet) => sheet.rows.length > 1);
     window.QCExport.sheets(`${a.name} — پرونده`, [
+      { name: 'خلاصه', rows: [['کارشناس', a.name], ['نمره کل', curData.finalScore], ['ثابت تماس', curData.finalComponents.call], ['موقعیتی', curData.finalComponents.situational], ['تیکت', curData.finalComponents.ticket], ['سوشال', curData.finalComponents.social]] },
       { name: 'تیکت', rows: rowsT }, { name: 'سوشال', rows: rowsS }, ...callSheets
     ]);
   }
 
   /* ------------------------------ PDF ------------------------------
    * PDF از همان تصویر کامل پرونده ساخته می‌شود تا متن فارسی درست بماند؛
-   * تصویر بلند به صفحه‌های A4 بریده می‌شود.
+   * کارنامه در یک صفحهٔ پیوسته قرار می‌گیرد.
    */
   async function exportPdf() {
     if (!curData || !profileBody) return;
